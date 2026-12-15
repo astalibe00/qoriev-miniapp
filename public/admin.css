@@ -13,7 +13,7 @@ body.adm { background: var(--cream); color: var(--ink); overflow: auto; }
 main { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
 .sec-t { font-size: 13px; font-weight: 800; color: var(--muted-l); margin: 6px 0 -4px; }
 .ord { background: #fff; border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 2px solid transparent; }
-.ord.new { border-color: var(--red); animation: halo 2s ease-out 2; }
+.ord.new { border-color: var(--red); }
 .ord.focus { border-color: var(--gold); }
 .ord .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ord .hd b { font-size: 18px; }

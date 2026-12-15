@@ -334,7 +334,7 @@ const SCREENS = {
       </header>
       ${act ? `<button class="mini-order a" style="--d:.03s" data-a="order" data-v="${act.id}"><span style="flex:1"><b>#${act.id} · ${esc(statusWord(act))}</b><span>${esc(act.items.map(itemLine).join(', '))}</span></span>${ic('chev', 18, '#6E5C58')}</button>` : ''}
       <h1 class="h1 a" style="--d:.05s">${t('Bugun ertalab', 'Сегодня утром')}<br><span class="serif" style="color:var(--gold)">${t('so‘yilgan go‘sht', 'свежее мясо')}</span></h1>
-      <button class="voice-btn a" style="--d:.08s" data-a="voice"><span class="mic">${ic('mic', 22, '#fff')}</span><span class="vt">${t('Aytib buyurtma bering', 'Скажите, что нужно')}</span>${ic('chev', 18, '#BCA9A5')}</button>
+      <button class="voice-btn a" style="--d:.08s" data-a="voice"><span class="mic pulse">${ic('mic', 22, '#fff')}</span><span class="vt">${t('Aytib buyurtma bering', 'Скажите, что нужно')}</span>${ic('chev', 18, '#BCA9A5')}</button>
       ${!isOpenNow() ? `<div class="note a" style="--d:.1s">${ic('clock', 16, '#BCA9A5')} ${t(`Rasta hozir yopiq (${esc(s.hours.open)}–${esc(s.hours.close)}). Buyurtmangiz ertalab birinchi bo‘lib tayyorlanadi.`, `Сейчас закрыто (${esc(s.hours.open)}–${esc(s.hours.close)}). Ваш заказ подготовим утром первым.`)}</div>` : ''}
       ${ev ? `<button class="banner evening a" style="--d:.12s" data-a="go" data-v="katalog">
         <div class="between"><span style="font-size:13px;font-weight:700">${ev.on ? t('Kechki bozor', 'Вечерний базар') : t('Kechki bozorgacha', 'До вечернего базара')}</span><span class="timer num" data-live="evening">${clock(ev.left)}</span></div>
@@ -497,7 +497,7 @@ const SCREENS = {
         <div class="grid2"><button class="btn ghost sm" data-a="confirmW" data-v="0">${t('Bekor qilish', 'Отменить')}</button><button class="btn red sm" data-a="confirmW" data-v="1">${t('Roziman', 'Согласен')}</button></div></div>` : ''}
       ${!cancelled && o.pay === 'karta' && !o.paid && o.stage >= 2 && !o.confirm_needed && S.payments ? `<button class="btn red w a" style="--d:.06s" data-a="payNow" data-v="${o.id}">${ic('card', 20, '#fff')} ${t(`${fmt(total)} so‘m to‘lash`, `Оплатить ${fmt(total)} сум`)}</button>` : ''}
       ${o.paid ? `<div class="ok-note a" style="--d:.06s">${t('To‘langan ✓', 'Оплачено ✓')}</div>` : ''}
-      ${!cancelled && o.mode === 'olib' && o.status === 'active' ? `<button class="mini-order a" style="--d:.08s" data-a="comingSheet" data-v="${o.id}"><span class="mic" style="width:46px;height:46px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;animation:halo 1.8s ease-out infinite">${ic('walk', 22, '#fff')}</span><span style="flex:1"><b>${t('Kelyapman', 'Я иду')}</b><span>${t('Qassob go‘shtni tayyorlab qo‘yadi', 'Мясник подготовит мясо к приходу')}</span></span></button>` : ''}
+      ${!cancelled && o.mode === 'olib' && o.status === 'active' ? `<button class="mini-order a" style="--d:.08s" data-a="comingSheet" data-v="${o.id}"><span class="mic pulse" style="width:46px;height:46px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic('walk', 22, '#fff')}</span><span style="flex:1"><b>${t('Kelyapman', 'Я иду')}</b><span>${t('Qassob go‘shtni tayyorlab qo‘yadi', 'Мясник подготовит мясо к приходу')}</span></span></button>` : ''}
       ${!cancelled ? `<div class="card timeline a" style="--d:.1s"><h2 class="h2" style="margin-bottom:10px">${t('Buyurtma qayerda', 'Где заказ')}</h2>
         ${names.map((nm, i) => { const done = o.stage > i || o.status === 'done'; const cur = o.stage === i && o.status === 'active'; return `<div class="step"><div class="dotcol"><span class="dot ${done ? 'done' : cur ? 'cur' : ''}">${done ? ic('check', 12, '#fff', 4) : ''}</span>${i < n ? `<span class="bar ${done ? 'done' : ''}"></span>` : ''}</div>
           <div class="txt"><span><b style="font-weight:${done || cur ? 800 : 500};color:${done || cur ? '#1C1214' : '#7D6A66'}">${esc(nm)}</b><span>${esc(notes[i])}</span></span><span class="num" style="font-size:13px;font-weight:700;color:#6E5C58">${times[i] ? hhmm(times[i]) : '—'}</span></div></div>`; }).join('')}
@@ -544,7 +544,7 @@ const SCREENS = {
         <div class="sub" style="margin:6px 0 10px;line-height:1.45">${t(`Do‘stingizni taklif qiling: u birinchi buyurtmasini olganda ikkalangizga ${fmt(s.referral.bonus)} so‘m bonus.`, `Пригласите друга: после его первого заказа вы оба получите ${fmt(s.referral.bonus)} сум.`)}</div>
         ${refLink ? `<button class="btn bordo sm w" data-a="share" data-v="${esc(refLink)}">${ic('share', 18, '#fff')} ${t('Taklif havolasini yuborish', 'Отправить приглашение')}</button>` : ''}</div>` : ''}
       <div class="menu a" style="--d:.14s">
-        <div><span class="l">${t('Til', 'Язык')}</span><div class="seg" style="padding:3px"><button class="${S.lang === 'uz' ? 'on' : ''}" style="height:38px;padding:0 14px" data-a="lang" data-v="uz">UZ</button><button class="${S.lang === 'ru' ? 'on' : ''}" style="height:38px;padding:0 14px" data-a="lang" data-v="ru">RU</button></div></div>
+        <div><span class="l">${t('Til', 'Язык')}</span><div class="seg" style="padding:3px"><button class="${S.lang === 'uz' ? 'on' : ''}" style="height:44px;padding:0 16px" data-a="lang" data-v="uz">UZ</button><button class="${S.lang === 'ru' ? 'on' : ''}" style="height:44px;padding:0 16px" data-a="lang" data-v="ru">RU</button></div></div>
         ${[['status', t('Buyurtma holati', 'Статус заказа')], ['fresh', t('Yangi go‘sht kelganda', 'Когда свежее мясо')], ['friday', t('Juma — osh kuni eslatmasi', 'Пятница — напоминание про плов')]].map(([k, l]) => `<button data-a="notif" data-v="${k}" aria-pressed="${notif[k] !== false && (k === 'status' || notif[k])}"><span class="l">${l}</span><span class="toggle ${(k === 'status' ? notif[k] !== false : notif[k]) ? 'on' : ''}"></span></button>`).join('')}
       </div>
       ${S.subs.length ? `<h2 class="h2 a" style="--d:.16s">${t('Doimiy buyurtmalar', 'Регулярные заказы')}</h2><div class="menu a" style="--d:.17s">${S.subs.map((x) => `<div><span class="l" style="font-size:14px">${esc(days[x.weekday])}: ${esc(x.items.map(itemLine).join('; '))}</span><button class="icon-btn" style="background:#F4ECE1" data-a="subDel" data-v="${x.id}" aria-label="${t('O‘chirish', 'Удалить')}">${ic('trash', 18, '#8C1F2E')}</button></div>`).join('')}</div>` : `<div class="note a" style="--d:.16s">${t('Doimiy buyurtma: savatda yoki eski buyurtmada «Har hafta» tugmasini bosing — har haftaning shu kuni eslatamiz.', 'Регулярный заказ: нажмите «Каждую неделю» в корзине или в заказе — напомним в этот день недели.')}</div>`}
@@ -621,7 +621,7 @@ function heroHtml(o, i, link) {
   const eta = o.status !== 'active' ? '' : o.scheduled ? t(`📅 ${o.scheduled}`, `📅 ${o.scheduled}`) : o.mode === 'olib' ? t('Taxminan 15–20 daqiqada tayyor', 'Будет готово через 15–20 минут') : t('Odatda 45–60 daqiqada yetkaziladi', 'Обычно доставка 45–60 минут');
   const tag = link ? 'button' : 'div';
   return `<${tag} class="hero ${cls} a" style="--d:${0.03 + i * 0.05}s" ${link ? `data-a="order" data-v="${o.id}"` : ''}>
-    <div style="min-width:0"><div class="small" style="font-weight:700;opacity:.75">#${o.id} · ${esc(o.items.map((x) => pname(P(x.pid)) || x.name_uz).join(', '))}</div>
+    <div style="min-width:0"><div class="small clamp2" style="font-weight:700;opacity:.75">#${o.id} · ${esc(o.items.map((x) => pname(P(x.pid)) || x.name_uz).join(', '))}</div>
       <div class="st" role="status" style="font-size:${word.length > 11 ? 24 : 30}px">${esc(word)}</div>
       <div class="serif" style="font-size:16px;margin-top:3px;opacity:.85">${fmt(o.final_total || o.total)} ${t('so‘m', 'сум')}</div>
       ${eta ? `<div class="small" style="font-weight:700;margin-top:6px">${eta}</div>` : ''}</div>
@@ -795,8 +795,9 @@ function loadLeaflet() {
 async function initMap() {
   const el = $('#map');
   if (!el) return;
-  try { await loadLeaflet(); } catch (e) { $('#mapinfo').textContent = t('Xarita yuklanmadi. «Joylashuvim» tugmasini bosing.', 'Карта не загрузилась. Нажмите «Моё местоположение».'); return; }
+  try { await loadLeaflet(); } catch (e) {}
   const s = S.sheet; if (!s || !$('#map')) return;
+  if (!window.L || !window.L.map) { const mi = $('#mapinfo'); if (mi) mi.textContent = t('Xarita yuklanmadi. «Joylashuvim» tugmasi bilan joylashuvni yuboring.', 'Карта не загрузилась. Отправьте геолокацию кнопкой «Моё местоположение».'); return; }
   const start = s.lat != null ? [s.lat, s.lng] : [shop().lat, shop().lng];
   map = window.L.map(el, { zoomControl: false, attributionControl: true }).setView(start, s.lat != null ? 16 : 13);
   window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
@@ -905,7 +906,12 @@ function bindSwipeOrder() {
   const thumb = el.querySelector('.thumb'), fill = el.querySelector('.fill'), lbl = el.querySelector('.lbl');
   let st = null;
   const max = () => el.clientWidth - 66;
-  const set = (x, tr) => { thumb.style.transition = fill.style.transition = lbl.style.transition = tr ? 'all .4s cubic-bezier(.34,1.4,.5,1)' : 'none'; thumb.style.transform = `translateX(${x}px)`; fill.style.width = (x + 66) + 'px'; lbl.style.opacity = String(Math.max(0, 1 - x / 150)); };
+  // spring-back on release only; while dragging the thumb follows the finger 1:1
+  const set = (x, tr) => {
+    const t = tr ? '300ms var(--ease-out)' : '0s';
+    thumb.style.transition = `transform ${t}`; fill.style.transition = `transform ${t}`; lbl.style.transition = `opacity ${tr ? '200ms' : '0s'}`;
+    thumb.style.transform = `translateX(${x}px)`; fill.style.transform = `translateX(calc(${x + 66}px - 100%))`; lbl.style.opacity = String(Math.max(0, 1 - x / 150));
+  };
   const blockedHint = () => {
     const q = S.quote;
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); haptic('warning');
