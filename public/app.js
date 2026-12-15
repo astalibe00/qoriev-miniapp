@@ -391,10 +391,10 @@ const SCREENS = {
         ${unit !== p.price ? `<div class="ok-note a" style="--d:.2s">${t(`Ulgurji narx: ${fmt(unit)} so‘m/kg`, `Оптовая цена: ${fmt(unit)} сум/кг`)}</div>` : ''}
         ${rule ? `<div class="gift a" style="--d:.22s">${ic('gift', 20, '#63121E')}${t(`${kgT(rule.boneKg)} kg suyak sovg‘a qilamiz`, `${kgT(rule.boneKg)} кг костей в подарок`)}</div>` : ''}
       </div>
+    </div>
       <div class="buybar a" style="--d:.3s"><div class="sum"><b class="num tick" data-k="${dft.kg}${dft.cut}${dft.nofat}${dft.saw}">${fmt(unit * dft.kg + (dft.nofat ? fees.nofat : 0) + (dft.saw ? fees.saw : 0))}</b><span>${t('tarozida · savdolashsa bo‘ladi', 'на весах · можно торговаться')}</span></div>
         <button class="btn ghost sm" data-a="addCart" ${out ? 'disabled' : ''} aria-label="${t('Savatga qo‘shish', 'В корзину')}">${ic('cart', 20)}</button>
-        <button class="btn red" data-a="buyNow" ${out ? 'disabled' : ''}>${out ? t('Tugadi', 'Нет') : t('Olish', 'Купить')}</button></div>
-    </div>`;
+        <button class="btn red" data-a="buyNow" ${out ? 'disabled' : ''}>${out ? t('Tugadi', 'Нет') : t('Olish', 'Купить')}</button></div>`;
   },
 
   savat() {
@@ -405,7 +405,7 @@ const SCREENS = {
     const base = q ? q.base : null;
     const offers = base ? [0.98, 0.96, 0.93].map((k) => r1000(base * k)) : [];
     const bar = q && q.bargain;
-    return `<div class="scr light stack" style="padding-bottom:110px">
+    return `<div class="scr light stack" style="padding-bottom:130px">
       ${topbar(t('Savat', 'Корзина'), true, `<button class="icon-btn" data-a="clearCart" aria-label="${t('Savatni tozalash', 'Очистить')}">${ic('trash', 20, '#8C1F2E')}</button>`)}
       <div class="col a" style="--d:.04s">${items.map((i, idx) => { const p = P(i.pid); const line = q && q.lines[idx]; return `<div class="citem"><div class="ph">${phImg(p && p.photo, pname(p))}</div>
         <div class="info"><b>${esc(pname(p) || i.pid)}</b><span>${cutName(i.cut)}${i.nofat ? t(' · yog‘siz', ' · без жира') : ''}${i.saw ? t(' · arralab', ' · распил') : ''}</span><span class="num" style="font-weight:700;color:#1C1214">${line ? fmt(line.sum) + (line.wholesale ? t(' · ulgurji', ' · опт') : '') : '…'}</span></div>
@@ -424,9 +424,9 @@ const SCREENS = {
         <button class="btn ghost sm" data-a="groupNew">${ic('users', 18)} ${t('Qo‘shnilar bilan', 'С соседями')}</button>
         <button class="btn ghost sm" data-a="subNew">${ic('repeat', 18)} ${t('Har hafta', 'Каждую неделю')}</button>
       </div>
+    </div>
       <div class="buybar light a" style="--d:.16s"><div class="sum"><b class="num" style="color:#1C1214">${q ? fmt(q.goods + q.extras) : '…'}</b><span style="color:#6E5C58">${t('go‘sht va xizmatlar', 'мясо и услуги')}</span></div>
-        <button class="btn red" data-a="checkout" ${q && q.lines.some((l) => l.out) ? 'disabled' : ''}>${t('Rasmiylashtirish', 'Оформить')} ${ic('arrow', 18, '#fff', 2.4)}</button></div>
-    </div>`;
+        <button class="btn red" data-a="checkout" ${q && q.lines.some((l) => l.out) ? 'disabled' : ''}>${t('Rasmiylashtirish', 'Оформить')} ${ic('arrow', 18, '#fff', 2.4)}</button></div>`;
   },
 
   tasdiq() {
@@ -975,6 +975,7 @@ const addToCart = (items) => {
     if (same) same.kg = Math.min(200, Math.round((same.kg + Number(it.kg)) * 2) / 2);
     else S.cart.push({ pid: it.pid, kg: Number(it.kg), cut: it.cut, nofat: !!it.nofat, saw: !!it.saw });
   }
+  S.co.offer = null; S.co.custom = '';
   saveCart();
 };
 const saveProfile = async (patch = {}) => {
@@ -1005,7 +1006,7 @@ const A = {
   addCart: () => { addToCart([S.draft]); haptic('success'); toast(t('Savatga qo‘shildi', 'Добавлено в корзину')); update(); },
   buyNow: () => { addToCart([S.draft]); haptic('medium'); navigate('savat'); },
   bundle: (el) => { const b = S.settings.bundles.find((x) => x.id === el.dataset.v); if (b) { addToCart(b.items); haptic('success'); navigate('savat'); } },
-  cartKg: (el) => { const i = Number(el.dataset.i); const it = S.cart[i]; if (!it) return; it.kg = Math.round((it.kg + Number(el.dataset.v)) * 2) / 2; if (it.kg < 0.5) S.cart.splice(i, 1); saveCart(); S.co.offer = null; haptic('select'); update(); requestQuote(); },
+  cartKg: (el) => { const i = Number(el.dataset.i); const it = S.cart[i]; if (!it) return; it.kg = Math.round((it.kg + Number(el.dataset.v)) * 2) / 2; if (it.kg < 0.5) S.cart.splice(i, 1); saveCart(); S.co.offer = null; S.co.custom = ''; haptic('select'); update(); requestQuote(); },
   clearCart: () => { if (!confirm(t('Savatni tozalaymizmi?', 'Очистить корзину?'))) return; S.cart = []; saveCart(); S.quote = null; update(); },
   offer: (el) => { S.co.offer = Number(el.dataset.v); haptic('medium'); requestQuote(true); },
   offerClear: () => { S.co.offer = null; S.co.custom = ''; requestQuote(true); },
