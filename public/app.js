@@ -63,7 +63,18 @@ const d = (n) => `class="a" style="--d:${(n * 0.05).toFixed(2)}s"`;
 
 // ---------------- API ----------------
 async function api(action, data = {}, opts = {}) {
-  const r = await fetch('/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': TG ? TG.initData : '' }, body: JSON.stringify({ action, ...data }) });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeout || 20000);
+  let r;
+  try {
+    r = await fetch('/api/v1', { signal: ctl.signal, method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': TG ? TG.initData : '' }, body: JSON.stringify({ action, ...data }) });
+  } catch (e) {
+    clearTimeout(timer);
+    const err = new Error(e.name === 'AbortError' ? t('Server uzoq javob bermadi. Internetni tekshirib, qayta urinib ko‘ring.', 'Сервер долго не отвечает. Проверьте интернет и повторите.') : t('Internet aloqasi yo‘q', 'Нет интернета'));
+    if (!opts.silent) { toast(err.message); haptic('error'); }
+    throw err;
+  }
+  clearTimeout(timer);
   let j = {};
   try { j = await r.json(); } catch (e) { j = { error: t('Server javob bermadi', 'Сервер не ответил') }; }
   if (!r.ok || !j.ok) { const e = new Error(j.error || t('Xatolik', 'Ошибка')); e.code = j.code; if (!opts.silent) { toast(e.message); haptic('error'); } throw e; }
@@ -81,11 +92,13 @@ function toast(msg) {
 let curL = $('#L0'), othL = $('#L1'), anim = { busy: false };
 
 function html(screen = S.screen, params = S.params) {
+  if (!S.ready) return S.fatal ? SCREENS.fatal() : SCREENS.loading();
   const f = SCREENS[screen] || SCREENS.bosh;
   try { return f(params || {}); } catch (e) { console.error(e); return `<div class="scr dark"><div class="empty"><div class="t">${t('Xatolik', 'Ошибка')}</div><div class="s">${esc(e.message)}</div></div></div>`; }
 }
 
 function update() {
+  if (!S.ready) return;
   if (anim.busy) { anim.dirty = true; return; }
   const sc = curL.querySelector('.scr'), top = sc ? sc.scrollTop : 0;
   curL.dataset.anim = '0';
@@ -112,6 +125,7 @@ function navigate(screen, params = {}, opts = {}) {
     else S.stack.push({ screen: S.screen, params: S.params });
   }
   if (opts.resetStack) S.stack = opts.resetStack;
+  if (!S.ready) return;
   if (screen === S.screen && JSON.stringify(params) === JSON.stringify(S.params)) { update(); return; }
   S.screen = screen; S.params = params; S.sheet = null;
   onEnter(screen);
@@ -178,7 +192,7 @@ function neighbor(dir) {
   return null;
 }
 $('#pager').addEventListener('pointerdown', (e) => {
-  if (anim.busy || S.sheet || sw.start || (e.button != null && e.button > 0)) return;
+  if (!S.ready || anim.busy || S.sheet || sw.start || (e.button != null && e.button > 0)) return;
   if (e.target.closest('input, textarea, select, .swipe, .map, [data-noswipe]')) return;
   sw.start = { x: e.clientX, y: e.clientY, t: e.target, id: e.pointerId };
   sw.mode = 'pending';
@@ -1143,7 +1157,7 @@ async function boot() {
     }
     S.ready = true;
   } catch (e) {
-    S.fatal = e.message; curL.innerHTML = SCREENS.fatal(); return;
+    S.fatal = e.message; curL.innerHTML = SCREENS.fatal(); $('#nav').classList.add('hide'); return;
   }
   document.documentElement.lang = S.lang;
   S.wedding.pid = (S.products.find((p) => !p.is_bone) || {}).id || 'son';
