@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut, userOut } from '../lib/db.js';
+import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut, userOut, dbErrorText } from '../lib/db.js';
 import { verifyInitData, isAdmin, appUrl, uploadPhoto, tg, tgSafe, getMe, PAY_TOKEN, BOT_TOKEN, ADMIN_IDS } from '../lib/tg.js';
 import { quote, createOrder, setStage, weigh, cancel, clientCancel, confirmWeight, userOrders, UserError } from '../lib/orders.js';
 import { parseOrderText, mergeSettings, localNow } from '../lib/logic.js';
@@ -269,6 +269,8 @@ export default async function handler(req, res) {
   } catch (e) {
     if (e instanceof UserError) return res.status(400).json({ error: e.message, code: e.code });
     console.error(action, e);
+    const why = dbErrorText(e);
+    if (why) return res.status(503).json({ error: why, code: 'db' });
     return res.status(500).json({ error: 'Serverda xatolik. Birozdan keyin qayta urinib ko‘ring.' });
   }
 }
