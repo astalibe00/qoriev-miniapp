@@ -1,11 +1,14 @@
-import { ensureDb, hasDb } from '../lib/db.js';
+import { ensureDb, hasDb, dbKind } from '../lib/db.js';
 import { tg, appUrl, webhookSecret, safeEqual, BOT_TOKEN, ADMIN_IDS, PAY_TOKEN } from '../lib/tg.js';
 
 // GET: shows what is configured (no secrets). POST {token}: connects the bot to this deployment.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
-  const status = { botToken: !!BOT_TOKEN, database: hasDb, admins: ADMIN_IDS.length, payments: !!PAY_TOKEN, url: appUrl(req) };
-  if (req.method === 'GET') return res.status(200).json(status);
+  const status = { botToken: !!BOT_TOKEN, database: hasDb, dbKind, admins: ADMIN_IDS.length, payments: !!PAY_TOKEN, url: appUrl(req) };
+  if (req.method === 'GET') {
+    if (hasDb) { try { await ensureDb(); status.dbOk = true; } catch (e) { status.dbOk = false; status.dbError = String(e.message || e).replace(/postgres(ql)?:\/\/[^\s]+/g, '[url]').slice(0, 300); } }
+    return res.status(200).json(status);
+  }
   if (req.method !== 'POST') return res.status(405).end();
   const token = String((req.body && req.body.token) || '').trim();
   if (!BOT_TOKEN) return res.status(400).json({ ...status, error: 'Vercel’da BOT_TOKEN o‘zgaruvchisi yo‘q. Qo‘shing va Redeploy qiling.' });

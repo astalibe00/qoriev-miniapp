@@ -54,14 +54,14 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 
 ### 1. Vercel’ga ulash
 1. [vercel.com/new](https://vercel.com/new) → **Import Git Repository** → `qoriev-miniapp` ni tanlang → **Deploy**.
-2. **Storage** → **Create Database** → **Neon** (Postgres, bepul) → loyihaga ulang. `DATABASE_URL` o‘zi qo‘shiladi.
+2. **Storage** → **Create Database** → **Supabase** yoki **Neon** (ikkalasi ham bepul) → loyihaga ulang. Ulanish manzili (`POSTGRES_URL` yoki `DATABASE_URL`) o‘zi qo‘shiladi.
 
 ### 2. O‘zgaruvchilar (Settings → Environment Variables)
 | Nomi | Majburiy | Qiymati |
 |---|---|---|
 | `BOT_TOKEN` | ha | BotFather bergan token |
 | `ADMIN_IDS` | ha | qassob(lar)ning Telegram ID’si, vergul bilan. ID’ni bilish: botga `/id` yozing |
-| `DATABASE_URL` | ha | Neon ulanganda o‘zi qo‘shiladi |
+| `POSTGRES_URL` / `DATABASE_URL` | ha | Supabase yoki Neon ulanganda o‘zi qo‘shiladi. Supabase’ni qo‘lda ulasangiz: Supabase → Connect → **Transaction pooler** manzilini `DATABASE_URL` ga qo‘ying |
 | `PAYMENT_PROVIDER_TOKEN` | yo‘q | BotFather → Payments → Click yoki Payme tokeni (karta to‘lovi uchun) |
 | `CRON_SECRET` | yo‘q | istalgan uzun matn (har kungi eslatmalarni himoyalaydi) |
 
@@ -80,7 +80,7 @@ Tayyor. Mijozlar botni ochib, «Buyurtma» tugmasini bosadi.
 ## Texnik
 - Frontend: oddiy HTML/CSS/JS (build yo‘q), `public/`.
 - Backend: Vercel Serverless Functions (Node 20+), `api/`. Mantiq: `lib/logic.js` (narx, savdolashish, yetkazish, bonus, vazn farqi, matnni tushunish).
-- Ma’lumotlar bazasi: Neon Postgres. Jadvallar birinchi so‘rovda o‘zi yaratiladi.
+- Ma’lumotlar bazasi: istalgan Postgres — Supabase, Neon yoki boshqa. Jadvallar birinchi so‘rovda o‘zi yaratiladi. `/setup.html` baza ulanganini yoki xatoni ko‘rsatadi.
 - Rasmlar Telegram’ning o‘zida saqlanadi (birinchi admin chatiga jim yuboriladi), `/api/photo` orqali token ko‘rsatilmasdan ko‘rsatiladi.
 - Xavfsizlik:
   - har bir so‘rovda Telegram `initData` imzosi tekshiriladi;

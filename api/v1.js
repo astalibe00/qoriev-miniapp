@@ -247,7 +247,7 @@ export default async function handler(req, res) {
   const action = String(body.action || '');
   try {
     if (!BOT_TOKEN) throw new UserError('setup', 'Server sozlanmagan: Vercel’da BOT_TOKEN yo‘q');
-    if (!hasDb) throw new UserError('setup', 'Server sozlanmagan: ma’lumotlar bazasi (Neon) ulanmagan');
+    if (!hasDb) throw new UserError('setup', 'Server sozlanmagan: ma’lumotlar bazasi (Supabase yoki Neon) ulanmagan');
     await ensureDb();
     const auth = verifyInitData(req.headers['x-init-data']);
     const ctx = { appUrl: appUrl(req), startParam: auth ? auth.startParam : '' };
