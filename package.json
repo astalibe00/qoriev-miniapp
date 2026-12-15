@@ -1,0 +1,14 @@
+{
+  "name": "qoriev-miniapp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Qoriev's — bozordan mol go'shti: Telegram Mini App va bot",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
+}

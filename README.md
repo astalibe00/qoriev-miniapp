@@ -1,1 +1,100 @@
-# qoriev-miniapp
+# Qoriev's — bozordan mol go‘shti (Telegram Mini App + bot)
+
+Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yog‘sizni belgilaydi, manzilini xaritada ko‘rsatadi va buyurtmani surib yuboradi. Qassob buyurtmani botda va qassob panelida ko‘radi, tortib, rasmini yuboradi — mijoz har bosqichni ilovada kuzatadi.
+
+## Ichida nima bor
+
+**Mijoz ilovasi** (`public/index.html`):
+- **Asosiy sahifalar.** Bosh, Katalog, Buyurtmalar va Profil. Bo‘limlar orasida svayp bilan o‘tiladi, pastda doim navbar turadi.
+- **Savat.** Bir nechta mahsulot qo‘shish mumkin. 5 kg dan ulgurji narx o‘zi qo‘yiladi.
+- **Savdolashish.** Qassobning eng past narxi faqat serverda turadi, mijoz uni ko‘rmaydi.
+- **Xizmatlar va sovg‘a.** Yog‘siz qilish 10 000 so‘m, suyakni arralash 5 000 so‘m (arralash faqat suyak sotib olinsa). 8 kg dan ko‘p go‘sht olinsa, sovg‘a suyak beriladi.
+- **Kechki bozor.** Belgilangan soatlarda chegirma beriladi va vaqt hisoblagichi ko‘rinadi.
+- **Ovozli va yozma buyurtma.** "2 kilo son, yog‘siz" deyish yoki yozish kifoya. Botga ham shunday yozish mumkin.
+- **Manzil va yetkazish.** Manzil xaritada belgilanadi, yetkazish narxi masofaga qarab hisoblanadi. Eng kam summa va bepul yetkazish chegarasini ham qo‘yish mumkin.
+- **Vaqt.** Yetkazish vaqtini yoki boshqa kunni (oldindan bron) tanlash mumkin. Rasta yopiq bo‘lsa, buyurtma keyingi ish kuniga yoziladi.
+- **Vazn farqi.** Mijoz "±10% farqqa roziman" belgisini qo‘yadi. Farq bundan katta chiqsa, yangi summani ilovada tasdiqlaydi.
+- **Buyurtmani kuzatish.** Bosqichlar, vaqtlari, tarozi rasmi, bekor qilish (go‘sht tortilguncha), "Kelyapman", baho va "Muammo bor" (rasm bilan shikoyat).
+- **To‘lov.** Naqd yoki karta orqali (Click/Payme, Telegram Payments). Karta to‘lovi go‘sht tortilgach, aniq summa bilan ochiladi.
+- **Qo‘shimcha imkoniyatlar:**
+  - To‘y va osh kalkulyatori;
+  - qo‘shnilar bilan birgalikda ulgurji olish;
+  - doimiy haftalik buyurtma (bot eslatadi);
+  - do‘stni taklif qilish bonusi;
+  - sodiqlik hisoblagichi;
+  - bugungi go‘sht rasmi;
+  - halol va veterinariya ma’lumoti;
+  - o‘zbek va rus tili;
+  - oferta va maxfiylik sahifalari.
+
+**Qassob paneli** (`/admin.html`, botda `/admin`):
+- **Buyurtmalar.** Qabul qilish, tortish (aniq kg va tarozi rasmi), yo‘lga chiqarish, yetkazildi deb belgilash, bekor qilish, mijozga yozish.
+- **Mahsulotlar.** Narx, qoldiq (bor / kam / tugadi), ulgurji narx, rasm, kesish turlari.
+- **Sozlamalar.** Hammasi shu yerdan o‘zgaradi, kod yozish shart emas:
+  - bozor nomi, rasta, telefon, ish vaqti, rastaning joylashuvi;
+  - xizmat narxlari, yetkazish zonalari;
+  - savdolashish chegarasi, kechki bozor;
+  - sovg‘a suyak qoidalari, vazn farqi;
+  - bonus, to‘plamlar, oferta matni.
+- **Bugungi go‘sht.** Rasm joylanadi, xohlasangiz hammaga yuboriladi.
+- **Hisobot va shikoyatlar.**
+
+**Bot** (`/api/bot`):
+- **Mijoz uchun:**
+  - `/start` tugmasi do‘konni ochadi;
+  - yozib yuborilgan buyurtmani tushunib, tayyor savat havolasini qaytaradi;
+  - telefon raqamini saqlaydi.
+- **Qassob uchun:**
+  - yangi buyurtma darhol xabar bo‘lib keladi, tugmalari bilan;
+  - tarozi rasmini izohida `#1001 2.15` deb yuborsa, buyurtma tortilgan bo‘ladi va mijozga rasm boradi;
+  - rasmni izohida `#bugun matn` deb yuborsa, bugungi go‘sht rasmi bo‘lib joylanadi.
+- **To‘lov.** Karta to‘lovi tekshiriladi va qabul qilinadi.
+
+## Ishga tushirish (bir marta, ~10 daqiqa)
+
+### 1. Vercel’ga ulash
+1. [vercel.com/new](https://vercel.com/new) → **Import Git Repository** → `qoriev-miniapp` ni tanlang → **Deploy**.
+2. **Storage** → **Create Database** → **Neon** (Postgres, bepul) → loyihaga ulang. `DATABASE_URL` o‘zi qo‘shiladi.
+
+### 2. O‘zgaruvchilar (Settings → Environment Variables)
+| Nomi | Majburiy | Qiymati |
+|---|---|---|
+| `BOT_TOKEN` | ha | BotFather bergan token |
+| `ADMIN_IDS` | ha | qassob(lar)ning Telegram ID’si, vergul bilan. ID’ni bilish: botga `/id` yozing |
+| `DATABASE_URL` | ha | Neon ulanganda o‘zi qo‘shiladi |
+| `PAYMENT_PROVIDER_TOKEN` | yo‘q | BotFather → Payments → Click yoki Payme tokeni (karta to‘lovi uchun) |
+| `CRON_SECRET` | yo‘q | istalgan uzun matn (har kungi eslatmalarni himoyalaydi) |
+
+O‘zgaruvchilarni qo‘shgach: **Deployments → ⋯ → Redeploy**.
+
+### 3. Botni ulash
+1. `https://SIZNING-LOYIHA.vercel.app/setup.html` sahifasini oching.
+2. Bot tokenini kiriting → **Botni ulash**. Webhook, «Buyurtma» menyu tugmasi va buyruqlar o‘zi qo‘yiladi.
+3. Botga `/id` yozing → raqamni `ADMIN_IDS` ga qo‘ying → Redeploy.
+4. Botga `/admin` yozing → **Sozlamalar**: bozor nomi, rasta, telefon, ish vaqti, rastadan turib «joylashuvni olish», yetkazish narxlari. **Mahsulotlar**: bugungi narxlar va rasmlar.
+
+Tayyor. Mijozlar botni ochib, «Buyurtma» tugmasini bosadi.
+
+> BotFather’da Mini App’ni `/newapp` orqali ham qo‘shsangiz (URL — Vercel manzili), `t.me/BOT/app` havolasi ishlaydi. Bu ixtiyoriy.
+
+## Texnik
+- Frontend: oddiy HTML/CSS/JS (build yo‘q), `public/`.
+- Backend: Vercel Serverless Functions (Node 20+), `api/`. Mantiq: `lib/logic.js` (narx, savdolashish, yetkazish, bonus, vazn farqi, matnni tushunish).
+- Ma’lumotlar bazasi: Neon Postgres. Jadvallar birinchi so‘rovda o‘zi yaratiladi.
+- Rasmlar Telegram’ning o‘zida saqlanadi (birinchi admin chatiga jim yuboriladi), `/api/photo` orqali token ko‘rsatilmasdan ko‘rsatiladi.
+- Xavfsizlik:
+  - har bir so‘rovda Telegram `initData` imzosi tekshiriladi;
+  - narx, chegirma va yetkazish narxi faqat serverda hisoblanadi;
+  - savdolashuvning eng past narxi mijozga yuborilmaydi;
+  - webhook maxfiy kalit bilan himoyalangan;
+  - qassob amallari faqat `ADMIN_IDS` uchun ochiq.
+- Har kuni 08:00 (Toshkent) cron: haftalik buyurtma eslatmalari, juma kuni osh eslatmasi (faqat yoqqanlarga).
+- Testlar: `npm test`.
+
+## Hali sizdan kerak
+- Bozor nomi, rasta raqami, telefon, Telegram username, ish vaqti — qassob paneli → Sozlamalar.
+- Suyak va kunlik narxlar — qassob paneli → Mahsulotlar (hozir namuna narxlar turibdi).
+- Yetkazish zonalari va narxlari — hozirgilari namuna (3 km gacha 10 000, 10 km gacha 20 000, 25 km gacha 35 000).
+- Oferta va maxfiylik matnini yurist bilan tasdiqlash.
+- Karta to‘lovi uchun Click yoki Payme bilan shartnoma va BotFather’dagi provider token.
+- Ovozni matnga aylantirish telefon brauzerining o‘zida ishlaydi. Telegram’ning Android ilovasida bu imkoniyat yo‘q, u yerda mijoz buyurtmani yozib yuboradi (bot ham yozma buyurtmani tushunadi).

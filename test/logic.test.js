@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { price, finalAfterWeighing, needsConfirmation, parseOrderText, encodeCart, decodeCart, deliveryFee, isOpen, nextOpening, mergeSettings, DEFAULT_PRODUCTS, weddingKg } from '../lib/logic.js';
+
+const S = mergeSettings({ evening: { enabled: false } });
+const P = DEFAULT_PRODUCTS;
+const near = { lat: 41.315, lng: 69.245 };
+const noon = new Date('2026-12-15T07:00:00Z'); // 12:00 Tashkent
+
+test('basic price, fat fee once, delivery tier', () => {
+  const q = price({ items: [{ pid: 'son', kg: 2, cut: 'kubik', nofat: true }, { pid: 'boyin', kg: 1, cut: 'butun', nofat: true }], products: P, settings: S, coords: near, date: noon });
+  assert.equal(q.raw, 2 * 108000 + 98000);
+  assert.equal(q.extras, 10000);
+  assert.equal(q.fee, 10000);
+  assert.equal(q.total, q.goods + 10000 + 10000);
+  assert.deepEqual(q.errors, []);
+});
+
+test('wholesale price from 5 kg', () => {
+  const q = price({ items: [{ pid: 'son', kg: 5 }], products: P, settings: S, mode: 'olib', date: noon });
+  assert.equal(q.lines[0].unit, 104000);
+  assert.equal(q.lines[0].wholesale, true);
+});
+
+test('saw only for bone, fat-free never for bone', () => {
+  const q = price({ items: [{ pid: 'suyak', kg: 1, nofat: true, saw: true }, { pid: 'son', kg: 1, saw: true }], products: P, settings: S, mode: 'olib', date: noon });
+  assert.equal(q.lines[0].nofat, false);
+  assert.equal(q.lines[0].saw, true);
+  assert.equal(q.lines[1].saw, false);
+  assert.equal(q.extras, 5000);
+});
+
+test('bargain: accept above floor, counter below, server floor 5%', () => {
+  const base = 216000;
+  const a = price({ items: [{ pid: 'son', kg: 2 }], products: P, settings: S, mode: 'olib', offer: 210000, date: noon });
+  assert.equal(a.base, base);
+  assert.equal(a.bargain.status, 'accepted');
+  assert.equal(a.goods, 210000);
+  const c = price({ items: [{ pid: 'son', kg: 2 }], products: P, settings: S, mode: 'olib', offer: 190000, date: noon });
+  assert.equal(c.bargain.status, 'counter');
+  assert.equal(c.bargain.counter, 205000);
+  assert.equal(c.goods, base);
+});
+
+test('bone bonus only for more than 8 kg of meat', () => {
+  assert.equal(price({ items: [{ pid: 'son', kg: 8 }], products: P, settings: S, mode: 'olib', date: noon }).bonusBoneKg, 0);
+  assert.equal(price({ items: [{ pid: 'son', kg: 8.5 }], products: P, settings: S, mode: 'olib', date: noon }).bonusBoneKg, 0.5);
+  assert.equal(price({ items: [{ pid: 'son', kg: 10 }, { pid: 'boyin', kg: 6 }], products: P, settings: S, mode: 'olib', date: noon }).bonusBoneKg, 1);
+  assert.equal(price({ items: [{ pid: 'son', kg: 4 }, { pid: 'suyak', kg: 6 }], products: P, settings: S, mode: 'olib', date: noon }).bonusBoneKg, 0);
+});
+
+test('delivery errors: no location, too far, min order', () => {
+  assert.ok(price({ items: [{ pid: 'son', kg: 2 }], products: P, settings: S, date: noon }).errors.includes('no_location'));
+  assert.ok(price({ items: [{ pid: 'son', kg: 2 }], products: P, settings: S, coords: { lat: 40.1, lng: 65.3 }, date: noon }).errors.includes('too_far'));
+  assert.ok(price({ items: [{ pid: 'suyak', kg: 1 }], products: P, settings: S, coords: near, date: noon }).errors.includes('min_order'));
+  assert.equal(deliveryFee(mergeSettings({ delivery: { freeFrom: 200000 } }), near, 250000).fee, 0);
+});
+
+test('evening discount applies in window', () => {
+  const s = mergeSettings({ evening: { enabled: true, from: '17:00', to: '19:00', percent: 5 } });
+  const q = price({ items: [{ pid: 'son', kg: 1 }], products: P, settings: s, mode: 'olib', date: new Date('2026-12-15T12:30:00Z') });
+  assert.equal(q.eveningPercent, 5);
+  assert.equal(q.base, 102600);
+});
+
+test('bonus balance capped at 20%', () => {
+  const q = price({ items: [{ pid: 'son', kg: 1 }], products: P, settings: S, mode: 'olib', bonusBalance: 50000, useBonus: true, date: noon });
+  assert.equal(q.bonusUsed, 21600);
+});
+
+test('weighing keeps agreed discount and flags large deviation', () => {
+  const q = price({ items: [{ pid: 'son', kg: 2 }], products: P, settings: S, mode: 'olib', offer: 210000, date: noon });
+  const order = { items: q.lines, raw: q.raw, goods: q.goods, extras: q.extras, fee: 0, bonus_used: 0, tolerance: true };
+  const f = finalAfterWeighing(order, [2.1]);
+  assert.equal(f.goods, Math.round((2.1 * 108000 * (210000 / 216000)) / 100) * 100);
+  assert.equal(f.deviationPercent, 5);
+  assert.equal(needsConfirmation(order, f.deviationPercent, S), false);
+  assert.equal(needsConfirmation(order, 12, S), true);
+  assert.equal(needsConfirmation({ ...order, tolerance: false }, 1, S), true);
+});
+
+test('text orders in Uzbek and Russian', () => {
+  const a = parseOrderText("2 kilo son yog'siz, 1 kilo suyak arralab, uyga yetkazib bering", P);
+  assert.equal(a.items.length, 2);
+  assert.deepEqual(a.items[0], { pid: 'son', kg: 2, cut: 'kubik', nofat: true, saw: false });
+  assert.equal(a.items[1].saw, true);
+  assert.equal(a.mode, 'yetkazish');
+  const b = parseOrderText('полтора кг шеи фарш', P);
+  assert.equal(b.items[0].pid, 'boyin');
+  assert.equal(b.items[0].kg, 1.5);
+  assert.equal(b.items[0].cut, 'qiyma');
+  assert.equal(parseOrderText('bir yarim kilo bo‘yin', P).items[0].kg, 1.5);
+});
+
+test('cart link round trip', () => {
+  const items = [{ pid: 'son', kg: 2.5, cut: 'kubik', nofat: true, saw: false }, { pid: 'suyak', kg: 1, cut: 'arra', nofat: false, saw: true }];
+  assert.deepEqual(decodeCart(encodeCart(items)), items);
+  assert.ok(/^[A-Za-z0-9_.-]+$/.test(encodeCart(items)));
+});
+
+test('opening hours', () => {
+  const s = mergeSettings({ hours: { open: '07:00', close: '19:00', days: [1, 2, 3, 4, 5, 6] } });
+  assert.equal(isOpen(s, noon), true);
+  assert.equal(isOpen(s, new Date('2026-12-15T15:00:00Z')), false);
+  assert.equal(nextOpening(s, new Date('2026-12-15T15:00:00Z')).ymd, '2026-12-16');
+  assert.equal(nextOpening(s, new Date('2026-12-19T15:00:00Z')).ymd, '2026-12-21');
+});
+
+test('wedding calculator', () => {
+  assert.equal(weddingKg(S, 'osh', 100), 10);
+  assert.equal(weddingKg(S, 'kabob', 30), 7.5);
+});

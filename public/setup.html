@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qoriev's — botni ulash</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css">
+<style>
+  body { overflow: auto; background: var(--cream); color: var(--ink); }
+  main { max-width: 520px; margin: 0 auto; padding: 28px 18px 60px; display: flex; flex-direction: column; gap: 14px; }
+  .st { display: flex; align-items: center; gap: 10px; font-size: 15px; min-height: 36px; }
+  .st i { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 800; color: #fff; flex-shrink: 0; }
+  .ok { background: var(--ok); } .no { background: var(--red); } .opt { background: #B9A99A; }
+  ol { margin: 0; padding-left: 20px; line-height: 1.6; font-size: 14px; }
+  code { background: var(--cream-2); padding: 1px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><img src="/logo.png" alt="" width="52" height="52" style="border-radius:50%"><div><h1 class="h1" style="font-size:24px">Botni ulash</h1><div class="sub">Bir marta bajariladi</div></div></div>
+  <div class="card" id="status"><div class="spinner" style="color:var(--bordo)"></div></div>
+  <div class="card col">
+    <label for="tk" style="font-weight:700">BotFather bergan token</label>
+    <input id="tk" class="input" type="password" autocomplete="off" placeholder="123456789:AA...">
+    <button class="btn red w" id="go">Botni ulash</button>
+    <div class="sub">Token faqat Vercel’dagi BOT_TOKEN bilan solishtiriladi va hech qayerga saqlanmaydi.</div>
+  </div>
+  <div id="out"></div>
+  <div class="card"><b>Keyingi qadamlar</b><ol>
+    <li>Telegram’da botingizga <code>/id</code> yozing va raqamni Vercel’dagi <code>ADMIN_IDS</code> ga qo‘ying, so‘ng <b>Redeploy</b> qiling.</li>
+    <li>Botga <code>/start</code> yozing — «Buyurtma» tugmasi chiqadi.</li>
+    <li>Qassob paneli: botga <code>/admin</code>. Avval sozlamalarda bozor nomi, rasta, telefon, narxlar va rasta joylashuvini kiriting.</li>
+  </ol></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const row = (ok, text, opt) => `<div class="st"><i class="${ok ? 'ok' : opt ? 'opt' : 'no'}">${ok ? '✓' : opt ? '–' : '!'}</i>${text}</div>`;
+fetch('/api/setup').then((r) => r.json()).then((s) => {
+  $('#status').innerHTML = row(s.botToken, 'BOT_TOKEN qo‘shilgan') + row(s.database, 'Ma’lumotlar bazasi (Neon) ulangan') + row(s.admins > 0, s.admins ? `Qassob ID’lari: ${s.admins} ta` : 'ADMIN_IDS hali yo‘q (bot ulangandan keyin /id bilan bilib olasiz)', true) + row(s.payments, s.payments ? 'Karta to‘lovi ulangan' : 'Karta to‘lovi ulanmagan (ixtiyoriy)', true);
+}).catch(() => { $('#status').textContent = 'Server javob bermadi'; });
+$('#go').onclick = async () => {
+  const b = $('#go'); b.disabled = true; b.textContent = 'Ulanmoqda…';
+  try {
+    const r = await fetch('/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: $('#tk').value.trim() }) });
+    const j = await r.json();
+    $('#out').innerHTML = j.ok ? `<div class="ok-note">✅ Tayyor! @${esc(j.bot)} ulandi.<br>${j.steps.map(esc).join('<br>')}</div><a class="btn bordo w" style="margin-top:10px" href="https://t.me/${j.bot}">Botni ochish</a>` : `<div class="err">${esc(j.error || 'Xatolik')}${j.steps && j.steps.length ? '<br>' + j.steps.map(esc).join('<br>') : ''}</div>`;
+    $('#tk').value = '';
+  } catch (e) { $('#out').innerHTML = '<div class="err">Server bilan aloqa yo‘q</div>'; }
+  b.disabled = false; b.textContent = 'Botni ulash';
+};
+</script>
+</body>
+</html>

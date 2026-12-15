@@ -1,0 +1,34 @@
+import { sql, ensureDb, hasDb, getProducts } from '../lib/db.js';
+import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
+import { encodeCart, localNow, CUTS } from '../lib/logic.js';
+
+// Runs every morning (vercel.json): weekly reminders and the optional Friday reminder.
+export default async function handler(req, res) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && !safeEqual(req.headers.authorization || '', 'Bearer ' + secret)) return res.status(401).end();
+  if (!hasDb) return res.status(200).json({ skipped: 'no db' });
+  await ensureDb();
+  const base = appUrl(req), now = localNow();
+  const products = Object.fromEntries((await getProducts()).map((p) => [p.id, p]));
+  let sent = 0;
+  const subs = await sql`SELECT s.*, u.lang FROM subscriptions s JOIN users u ON u.id = s.user_id
+    WHERE s.active AND s.weekday = ${now.day} AND (s.last_sent IS NULL OR s.last_sent < ${now.ymd}::date) AND NOT u.bot_blocked LIMIT 500`;
+  for (const s of subs) {
+    const ru = s.lang === 'ru';
+    const lines = s.items.map((i) => `• ${products[i.pid] ? (ru ? products[i.pid].name_ru : products[i.pid].name_uz) : i.pid} — ${String(i.kg).replace('.', ',')} kg, ${(CUTS[i.cut] || ['', ''])[ru ? 1 : 0].toLowerCase()}`).join('\n');
+    const ok = await tgSafe('sendMessage', {
+      chat_id: Number(s.user_id),
+      text: (ru ? '🗓 Ваш еженедельный заказ:\n' : '🗓 Haftalik buyurtmangiz vaqti keldi:\n') + lines,
+      reply_markup: { inline_keyboard: [[{ text: ru ? '🛒 Оформить' : '🛒 Rasmiylashtirish', web_app: { url: `${base}/?cart=${encodeURIComponent(encodeCart(s.items))}` } }]] }
+    });
+    if (ok) { sent++; await sql`UPDATE subscriptions SET last_sent = ${now.ymd}::date WHERE id = ${s.id}`; }
+  }
+  if (now.day === 5) {
+    const users = await sql`SELECT id, lang FROM users WHERE NOT bot_blocked AND COALESCE((notif->>'friday')::boolean, false) LIMIT 900`;
+    for (const u of users) {
+      const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: u.lang === 'ru' ? '🍚 Пятница — день плова. Заказать мясо?' : '🍚 Juma — osh kuni. Go‘sht buyurtma qilamizmi?', reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });
+      if (ok) sent++;
+    }
+  }
+  return res.status(200).json({ ok: true, sent });
+}
