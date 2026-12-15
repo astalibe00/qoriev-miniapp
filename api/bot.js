@@ -25,7 +25,7 @@ async function onMessage(m, base) {
 
   if (m.contact) {
     if (m.contact.user_id === from.id) {
-      await sql`UPDATE users SET phone = ${String(m.contact.phone_number).slice(0, 32)} WHERE id = ${from.id}`;
+      await sql`UPDATE qv_users SET phone = ${String(m.contact.phone_number).slice(0, 32)} WHERE id = ${from.id}`;
       return reply(chatId, ru ? '✅ Номер сохранён.' : '✅ Raqamingiz saqlandi.', { reply_markup: { remove_keyboard: true } });
     }
     return;
@@ -48,11 +48,11 @@ async function onMessage(m, base) {
     : 'Buyurtmani yozib yuboring, masalan «1,5 kilo bo‘yin va 1 kilo suyak arralab», yoki pastdagi tugma bilan do‘konni oching.', { reply_markup: openKb(base) });
   if (text === '/admin' || text === '/panel') {
     if (!isAdmin(from.id)) return reply(chatId, 'Bu buyruq faqat qassob uchun. /id orqali ID’ingizni bilib, ADMIN_IDS ga qo‘shing.');
-    const [{ c }] = await sql`SELECT count(*)::int AS c FROM orders WHERE status = 'active'`;
+    const [{ c }] = await sql`SELECT count(*)::int AS c FROM qv_orders WHERE status = 'active'`;
     return reply(chatId, `Faol buyurtmalar: <b>${c}</b>`, { reply_markup: openKb(base + '/admin.html', '🧾 Qassob paneli') });
   }
   if (text === '/orders' && isAdmin(from.id)) {
-    const rows = await sql`SELECT * FROM orders WHERE status = 'active' ORDER BY id LIMIT 10`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE status = 'active' ORDER BY id LIMIT 10`;
     if (!rows.length) return reply(chatId, 'Faol buyurtma yo‘q.');
     for (const o of rows.map(orderOut)) await reply(chatId, adminText(o), { reply_markup: adminKeyboard(o, base) });
     return;
@@ -64,7 +64,7 @@ async function onMessage(m, base) {
     const w = /#(\d{3,7})\s+([\d.,]+)/.exec(text);
     if (w) {
       try {
-        const rows = await sql`SELECT * FROM orders WHERE id = ${Number(w[1])}`;
+        const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(w[1])}`;
         if (!rows[0]) return reply(chatId, 'Bunday buyurtma yo‘q.');
         const o = orderOut(rows[0]);
         const kgs = o.items.length === 1 ? [Number(w[2].replace(',', '.'))] : splitTotal(o, Number(w[2].replace(',', '.')));
@@ -124,7 +124,7 @@ async function onPreCheckout(q) {
   const m = /^order:(\d+):(\d+)$/.exec(q.invoice_payload || '');
   let ok = false, error = 'Buyurtma topilmadi';
   if (m) {
-    const rows = await sql`SELECT * FROM orders WHERE id = ${Number(m[1])}`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(m[1])}`;
     const o = rows[0];
     if (o && !o.paid && o.status === 'active' && Number(o.user_id) === q.from.id && Number(o.final_total || o.total) === Number(m[2]) && q.total_amount === Number(m[2]) * 100) ok = true;
     else if (o && o.paid) error = 'Buyurtma allaqachon to‘langan';
@@ -137,7 +137,7 @@ async function onPaid(m) {
   const p = m.successful_payment;
   const mm = /^order:(\d+):/.exec(p.invoice_payload || '');
   if (!mm) return;
-  const rows = await sql`UPDATE orders SET paid = true WHERE id = ${Number(mm[1])} RETURNING *`;
+  const rows = await sql`UPDATE qv_orders SET paid = true WHERE id = ${Number(mm[1])} RETURNING *`;
   if (rows[0]) {
     await notifyAdminsText(`💳 #${rows[0].id} karta orqali to‘landi: ${fmt(p.total_amount / 100)} so‘m`);
     await reply(m.chat.id, `✅ To‘lov qabul qilindi. Rahmat!`);
@@ -158,7 +158,7 @@ export default async function handler(req, res) {
     else if (u.pre_checkout_query) await onPreCheckout(u.pre_checkout_query);
     else if (u.my_chat_member && u.my_chat_member.new_chat_member && u.my_chat_member.chat.type === 'private') {
       const blocked = ['kicked', 'left'].includes(u.my_chat_member.new_chat_member.status);
-      await sql`UPDATE users SET bot_blocked = ${blocked} WHERE id = ${u.my_chat_member.chat.id}`;
+      await sql`UPDATE qv_users SET bot_blocked = ${blocked} WHERE id = ${u.my_chat_member.chat.id}`;
     }
   } catch (e) {
     console.error('bot', e);

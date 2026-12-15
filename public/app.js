@@ -77,7 +77,7 @@ async function api(action, data = {}, opts = {}) {
   clearTimeout(timer);
   let j = {};
   try { j = await r.json(); } catch (e) { j = { error: t('Server javob bermadi', 'Сервер не ответил') }; }
-  if (!r.ok || !j.ok) { const e = new Error(j.error || t('Xatolik', 'Ошибка')); e.code = j.code; if (!opts.silent) { toast(e.message); haptic('error'); } throw e; }
+  if (!r.ok || !j.ok) { const e = new Error((j.error || t('Xatolik', 'Ошибка')) + (j.detail ? ` [${j.detail}]` : '')); e.code = j.code; if (!opts.silent) { toast(e.message); haptic('error'); } throw e; }
   return j.data;
 }
 

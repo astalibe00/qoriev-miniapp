@@ -28,7 +28,7 @@ function mergeLines(items) {
 }
 
 async function groupView(code, user) {
-  const rows = await sql`SELECT * FROM groups WHERE code = ${code}`;
+  const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
   const g = rows[0];
   if (!g) throw new UserError('not_found', 'Guruh topilmadi');
   const all = mergeLines(g.members.flatMap((m) => m.items || []));
@@ -44,8 +44,8 @@ const actions = {
     const out = { settings, products, payments: !!PAY_TOKEN, now: localNow().ymd };
     try { out.bot = (await getMe()).username; } catch (e) { out.bot = ''; }
     if (!ctx.user) return out;
-    const subs = await sql`SELECT * FROM subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
-    const [{ done }] = await sql`SELECT count(*)::int AS done FROM orders WHERE user_id = ${ctx.user.id} AND status = 'done'`;
+    const subs = await sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
+    const [{ done }] = await sql`SELECT count(*)::int AS done FROM qv_orders WHERE user_id = ${ctx.user.id} AND status = 'done'`;
     return { ...out, user: ctx.user, isAdmin: isAdmin(ctx.user.id), orders: await userOrders(ctx.user.id), subs, doneCount: done, startParam: ctx.startParam };
   },
   async quote(ctx, b) { const { floor, ...q } = await quote(ctx.user, b); return q; }, // the floor price stays secret, like at the stall
@@ -55,33 +55,33 @@ const actions = {
   async cancel(ctx, b) { return clientCancel(ctx.user, b.id, ctx.appUrl); },
   async confirm(ctx, b) { return confirmWeight(ctx.user, b.id, !!b.accept, ctx.appUrl); },
   async coming(ctx, b) {
-    const rows = await sql`SELECT * FROM orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
     await notifyAdminsText(`🚶 #${rows[0].id}: mijoz rastaga yo‘lga chiqdi${b.minutes ? ` (~${Number(b.minutes)} daqiqa)` : ''}. ${esc(rows[0].name || '')}`);
     return { ok: true };
   },
   async rate(ctx, b) {
     const r = Math.max(1, Math.min(5, Number(b.rating) || 5));
-    const rows = await sql`UPDATE orders SET rating = ${r}, review = ${str(b.review, 500)} WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} RETURNING *`;
+    const rows = await sql`UPDATE qv_orders SET rating = ${r}, review = ${str(b.review, 500)} WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} RETURNING *`;
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
     if (r <= 3 || b.review) await notifyAdminsText(`⭐ #${rows[0].id}: ${'★'.repeat(r)}${'☆'.repeat(5 - r)}${b.review ? '\n' + esc(str(b.review, 500)) : ''}`);
     return orderOut(rows[0]);
   },
   async complaint(ctx, b) {
-    const rows = await sql`SELECT * FROM orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
     const text = str(b.text, 1000);
     if (text.length < 3 && !b.photo) throw new UserError('empty', 'Muammoni yozing yoki rasm qo‘shing');
     const caption = `⚠️ Shikoyat #${rows[0].id} — ${ctx.user.name || ''} ${rows[0].phone || ''}\n${text}`;
     let photo = '';
     if (b.photo) photo = (await uploadPhoto(b.photo, caption)).fileId;
-    await sql`INSERT INTO complaints (order_id, user_id, text, photo) VALUES (${rows[0].id}, ${ctx.user.id}, ${text}, ${photo})`;
+    await sql`INSERT INTO qv_complaints (order_id, user_id, text, photo) VALUES (${rows[0].id}, ${ctx.user.id}, ${text}, ${photo})`;
     if (!b.photo) await notifyAdminsText(esc(caption)); else if (ADMIN_IDS.length > 1) await notifyAdminsText(esc(caption) + '\n(rasm birinchi admin chatida)');
     return { ok: true };
   },
   async payLink(ctx, b) {
     if (!PAY_TOKEN) throw new UserError('no_pay', 'Karta orqali to‘lov hali ulanmagan');
-    const rows = await sql`SELECT * FROM orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
     const o = rows[0];
     if (!o) throw new UserError('not_found', 'Buyurtma topilmadi');
     if (o.paid) throw new UserError('paid', 'Buyurtma to‘langan');
@@ -97,7 +97,7 @@ const actions = {
   async profile(ctx, b) {
     const lang = b.lang === 'ru' ? 'ru' : 'uz';
     const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening) };
-    const rows = await sql`UPDATE users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${str(b.phone, 32)}, ''), phone),
+    const rows = await sql`UPDATE qv_users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${str(b.phone, 32)}, ''), phone),
       addresses = ${JSON.stringify(sanitizeAddresses(b.addresses))}::jsonb WHERE id = ${ctx.user.id} RETURNING *`;
     return userOut(rows[0]);
   },
@@ -105,46 +105,46 @@ const actions = {
     const items = mergeLines((Array.isArray(b.items) ? b.items : []).slice(0, 10));
     if (!items.length) throw new UserError('empty', 'Mahsulot tanlang');
     const wd = Math.max(0, Math.min(6, Number(b.weekday) || 0));
-    const [{ c }] = await sql`SELECT count(*)::int AS c FROM subscriptions WHERE user_id = ${ctx.user.id} AND active`;
+    const [{ c }] = await sql`SELECT count(*)::int AS c FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active`;
     if (c >= 3) throw new UserError('limit', 'Ko‘pi bilan 3 ta doimiy buyurtma');
-    await sql`INSERT INTO subscriptions (user_id, items, weekday) VALUES (${ctx.user.id}, ${JSON.stringify(items)}::jsonb, ${wd})`;
-    return sql`SELECT * FROM subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
+    await sql`INSERT INTO qv_subscriptions (user_id, items, weekday) VALUES (${ctx.user.id}, ${JSON.stringify(items)}::jsonb, ${wd})`;
+    return sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
   },
   async subDelete(ctx, b) {
-    await sql`UPDATE subscriptions SET active = false WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
-    return sql`SELECT * FROM subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
+    await sql`UPDATE qv_subscriptions SET active = false WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
+    return sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
   },
   async groupCreate(ctx, b) {
     const items = mergeLines((Array.isArray(b.items) ? b.items : []).slice(0, 10));
     if (!items.length) throw new UserError('empty', 'Avval savatga mahsulot qo‘shing');
     const code = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
-    await sql`INSERT INTO groups (code, owner, members) VALUES (${code}, ${ctx.user.id}, ${JSON.stringify([{ uid: ctx.user.id, name: ctx.user.name || 'Men', items }])}::jsonb)`;
+    await sql`INSERT INTO qv_groups (code, owner, members) VALUES (${code}, ${ctx.user.id}, ${JSON.stringify([{ uid: ctx.user.id, name: ctx.user.name || 'Men', items }])}::jsonb)`;
     return groupView(code, ctx.user);
   },
   async groupGet(ctx, b) { return groupView(str(b.code, 12).toUpperCase(), ctx.user); },
   async groupJoin(ctx, b) {
     const code = str(b.code, 12).toUpperCase();
-    const rows = await sql`SELECT * FROM groups WHERE code = ${code}`;
+    const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
     const g = rows[0];
     if (!g || g.status !== 'open') throw new UserError('closed', 'Guruh yopilgan');
     const items = mergeLines((Array.isArray(b.items) ? b.items : []).slice(0, 10));
     const members = g.members.filter((m) => Number(m.uid) !== ctx.user.id);
     if (items.length) members.push({ uid: ctx.user.id, name: ctx.user.name || 'Qo‘shni', items });
     if (members.length > 15) throw new UserError('full', 'Guruhda joy qolmadi');
-    await sql`UPDATE groups SET members = ${JSON.stringify(members)}::jsonb WHERE code = ${code}`;
+    await sql`UPDATE qv_groups SET members = ${JSON.stringify(members)}::jsonb WHERE code = ${code}`;
     if (items.length && Number(g.owner) !== ctx.user.id) await tgSafe('sendMessage', { chat_id: Number(g.owner), text: `👥 ${ctx.user.name || 'Qo‘shni'} guruh buyurtmangizga qo‘shildi (${code}).` });
     return groupView(code, ctx.user);
   },
   async groupSubmit(ctx, b) {
     const code = str(b.code, 12).toUpperCase();
-    const rows = await sql`SELECT * FROM groups WHERE code = ${code}`;
+    const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
     const g = rows[0];
     if (!g || Number(g.owner) !== ctx.user.id) throw new UserError('forbidden', 'Faqat guruh egasi buyurtma bera oladi');
     if (g.status !== 'open') throw new UserError('closed', 'Guruh buyurtmasi allaqachon berilgan');
     const items = mergeLines(g.members.flatMap((m) => m.items || []));
     const names = g.members.map((m) => `${m.name}: ${m.items.map((i) => i.pid + ' ' + i.kg + 'kg').join(', ')}`).join('; ');
     const order = await createOrder(ctx.user, { ...b, items, groupCode: code, comment: [str(b.comment, 150), names].filter(Boolean).join(' | ').slice(0, 300), appUrl: ctx.appUrl });
-    await sql`UPDATE groups SET status = 'ordered', order_id = ${order.id} WHERE code = ${code}`;
+    await sql`UPDATE qv_groups SET status = 'ordered', order_id = ${order.id} WHERE code = ${code}`;
     for (const m of g.members) if (Number(m.uid) !== ctx.user.id) await tgSafe('sendMessage', { chat_id: Number(m.uid), text: `👥 Guruh buyurtmasi #${order.id} berildi. Ulushingizni ${ctx.user.name || 'guruh egasi'} bilan kelishing.` });
     return order;
   }
@@ -154,9 +154,9 @@ const actions = {
 const admin = {
   async boot() {
     const [settings, products] = await Promise.all([getSettings(), getProducts(true)]);
-    const active = await sql`SELECT * FROM orders WHERE status = 'active' ORDER BY COALESCE(scheduled, created_at::date), id`;
-    const recent = await sql`SELECT * FROM orders WHERE status <> 'active' ORDER BY id DESC LIMIT 40`;
-    const complaints = await sql`SELECT c.*, o.name, o.phone FROM complaints c LEFT JOIN orders o ON o.id = c.order_id WHERE c.status = 'open' ORDER BY c.id DESC LIMIT 30`;
+    const active = await sql`SELECT * FROM qv_orders WHERE status = 'active' ORDER BY COALESCE(scheduled, created_at::date), id`;
+    const recent = await sql`SELECT * FROM qv_orders WHERE status <> 'active' ORDER BY id DESC LIMIT 40`;
+    const complaints = await sql`SELECT c.*, o.name, o.phone FROM qv_complaints c LEFT JOIN qv_orders o ON o.id = c.order_id WHERE c.status = 'open' ORDER BY c.id DESC LIMIT 30`;
     return { settings, products, active: active.map(orderOut), recent: recent.map(orderOut), complaints, stats: await stats(), admins: ADMIN_IDS };
   },
   async stage(ctx, b) { return setStage(b.id, Number(b.stage), ctx.appUrl); },
@@ -167,7 +167,7 @@ const admin = {
   },
   async cancel(ctx, b) { return cancel(b.id, str(b.reason, 200), ctx.appUrl); },
   async message(ctx, b) {
-    const rows = await sql`SELECT * FROM orders WHERE id = ${Number(b.id)}`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)}`;
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
     const text = str(b.text, 1000).trim();
     if (!text) throw new UserError('empty', 'Xabar bo‘sh');
@@ -179,7 +179,7 @@ const admin = {
     const id = str(p.id, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!id) throw new UserError('id', 'Mahsulot kodi kerak (lotin harflarida)');
     const cuts = (Array.isArray(p.cuts) ? p.cuts : ['butun']).filter((c) => ['kubik', 'qiyma', 'steyk', 'butun', 'arra'].includes(c));
-    await sql`INSERT INTO products (id, group_id, name_uz, name_ru, desc_uz, desc_ru, price, stock, wholesale_kg, wholesale_price, is_bone, cuts, sort, active)
+    await sql`INSERT INTO qv_products (id, group_id, name_uz, name_ru, desc_uz, desc_ru, price, stock, wholesale_kg, wholesale_price, is_bone, cuts, sort, active)
       VALUES (${id}, ${p.is_bone ? 'suyak' : 'gosht'}, ${str(p.name_uz, 60)}, ${str(p.name_ru, 60)}, ${str(p.desc_uz, 160)}, ${str(p.desc_ru, 160)}, ${Math.max(0, Number(p.price) || 0)},
         ${['bor', 'kam', 'tugadi'].includes(p.stock) ? p.stock : 'bor'}, ${Math.max(0, Number(p.wholesale_kg) || 0)}, ${Math.max(0, Number(p.wholesale_price) || 0)}, ${!!p.is_bone},
         ${JSON.stringify(cuts.length ? cuts : ['butun'])}::jsonb, ${Number(p.sort) || 0}, ${p.active !== false})
@@ -190,7 +190,7 @@ const admin = {
   },
   async productPhoto(ctx, b) {
     const { fileId } = await uploadPhoto(b.photo, `🖼 ${str(b.id, 40)}`);
-    await sql`UPDATE products SET photo = ${fileId} WHERE id = ${str(b.id, 40)}`;
+    await sql`UPDATE qv_products SET photo = ${fileId} WHERE id = ${str(b.id, 40)}`;
     return getProducts(true);
   },
   async settings(ctx, b) {
@@ -206,7 +206,7 @@ const admin = {
     await saveSettings(s);
     let sent = 0;
     if (b.broadcast) {
-      const users = await sql`SELECT id FROM users WHERE NOT bot_blocked AND COALESCE((notif->>'fresh')::boolean, true) ORDER BY last_seen DESC LIMIT 900`;
+      const users = await sql`SELECT id FROM qv_users WHERE NOT bot_blocked AND COALESCE((notif->>'fresh')::boolean, true) ORDER BY last_seen DESC LIMIT 900`;
       const kb = { inline_keyboard: [[{ text: '🥩 Buyurtma berish', web_app: { url: ctx.appUrl } }]] };
       for (let i = 0; i < users.length; i += 25) {
         const chunk = users.slice(i, i + 25);
@@ -221,8 +221,8 @@ const admin = {
   },
   async upload(ctx, b) { return { fileId: (await uploadPhoto(b.photo, '📄 Fayl')).fileId }; },
   async complaintDone(ctx, b) {
-    await sql`UPDATE complaints SET status = 'closed' WHERE id = ${Number(b.id)}`;
-    return sql`SELECT c.*, o.name, o.phone FROM complaints c LEFT JOIN orders o ON o.id = c.order_id WHERE c.status = 'open' ORDER BY c.id DESC LIMIT 30`;
+    await sql`UPDATE qv_complaints SET status = 'closed' WHERE id = ${Number(b.id)}`;
+    return sql`SELECT c.*, o.name, o.phone FROM qv_complaints c LEFT JOIN qv_orders o ON o.id = c.order_id WHERE c.status = 'open' ORDER BY c.id DESC LIMIT 30`;
   },
   async stats() { return stats(); }
 };
@@ -232,11 +232,11 @@ async function stats() {
       COALESCE(sum(CASE WHEN status = 'done' THEN COALESCE(final_total, total) END), 0)::bigint AS revenue,
       COALESCE(sum(CASE WHEN status <> 'cancelled' AND offer IS NOT NULL THEN base - goods END), 0)::bigint AS discount,
       count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled
-    FROM orders WHERE created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 1 DESC`;
-  const top = await sql`SELECT it->>'name_uz' AS name, sum((it->>'kg')::numeric)::float AS kg FROM orders, jsonb_array_elements(items) it
+    FROM qv_orders WHERE created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 1 DESC`;
+  const top = await sql`SELECT it->>'name_uz' AS name, sum((it->>'kg')::numeric)::float AS kg FROM qv_orders, jsonb_array_elements(items) it
     WHERE status <> 'cancelled' AND created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 5`;
-  const [{ users }] = await sql`SELECT count(*)::int AS users FROM users`;
-  const [{ rating }] = await sql`SELECT round(avg(rating)::numeric, 1)::float AS rating FROM orders WHERE rating IS NOT NULL`;
+  const [{ users }] = await sql`SELECT count(*)::int AS qv_users FROM qv_users`;
+  const [{ rating }] = await sql`SELECT round(avg(rating)::numeric, 1)::float AS rating FROM qv_orders WHERE rating IS NOT NULL`;
   return { days: days.map((d) => ({ ...d, d: new Date(d.d).toISOString().slice(0, 10), revenue: Number(d.revenue), discount: Number(d.discount) })), top, users, rating };
 }
 
@@ -271,6 +271,7 @@ export default async function handler(req, res) {
     console.error(action, e);
     const why = dbErrorText(e);
     if (why) return res.status(503).json({ error: why, code: 'db' });
-    return res.status(500).json({ error: 'Serverda xatolik. Birozdan keyin qayta urinib ko‘ring.' });
+    const detail = ((e && e.code ? e.code + ': ' : '') + String((e && e.message) || e)).replace(/postgres(ql)?:\/\/\S+/g, '[url]').slice(0, 160);
+    return res.status(500).json({ error: 'Serverda xatolik. Birozdan keyin qayta urinib ko‘ring.', detail });
   }
 }

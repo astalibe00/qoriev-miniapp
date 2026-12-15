@@ -14,7 +14,7 @@ async function api(action, data = {}) {
   const r = await fetch('/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': TG ? TG.initData : '' }, body: JSON.stringify({ action, ...data }) });
   let j = {};
   try { j = await r.json(); } catch (e) {}
-  if (!r.ok || !j.ok) { const e = new Error(j.error || 'Xatolik'); toast(e.message); haptic('error'); throw e; }
+  if (!r.ok || !j.ok) { const e = new Error((j.error || 'Xatolik') + (j.detail ? ` [${j.detail}]` : '')); toast(e.message); haptic('error'); throw e; }
   return j.data;
 }
 let tt;

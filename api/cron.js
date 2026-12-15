@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   const base = appUrl(req), now = localNow();
   const products = Object.fromEntries((await getProducts()).map((p) => [p.id, p]));
   let sent = 0;
-  const subs = await sql`SELECT s.*, u.lang FROM subscriptions s JOIN users u ON u.id = s.user_id
+  const subs = await sql`SELECT s.*, u.lang FROM qv_subscriptions s JOIN qv_users u ON u.id = s.user_id
     WHERE s.active AND s.weekday = ${now.day} AND (s.last_sent IS NULL OR s.last_sent < ${now.ymd}::date) AND NOT u.bot_blocked LIMIT 500`;
   for (const s of subs) {
     const ru = s.lang === 'ru';
@@ -21,10 +21,10 @@ export default async function handler(req, res) {
       text: (ru ? '🗓 Ваш еженедельный заказ:\n' : '🗓 Haftalik buyurtmangiz vaqti keldi:\n') + lines,
       reply_markup: { inline_keyboard: [[{ text: ru ? '🛒 Оформить' : '🛒 Rasmiylashtirish', web_app: { url: `${base}/?cart=${encodeURIComponent(encodeCart(s.items))}` } }]] }
     });
-    if (ok) { sent++; await sql`UPDATE subscriptions SET last_sent = ${now.ymd}::date WHERE id = ${s.id}`; }
+    if (ok) { sent++; await sql`UPDATE qv_subscriptions SET last_sent = ${now.ymd}::date WHERE id = ${s.id}`; }
   }
   if (now.day === 5) {
-    const users = await sql`SELECT id, lang FROM users WHERE NOT bot_blocked AND COALESCE((notif->>'friday')::boolean, false) LIMIT 900`;
+    const users = await sql`SELECT id, lang FROM qv_users WHERE NOT bot_blocked AND COALESCE((notif->>'friday')::boolean, false) LIMIT 900`;
     for (const u of users) {
       const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: u.lang === 'ru' ? '🍚 Пятница — день плова. Заказать мясо?' : '🍚 Juma — osh kuni. Go‘sht buyurtma qilamizmi?', reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });
       if (ok) sent++;
