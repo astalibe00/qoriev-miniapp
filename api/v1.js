@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut, userOut, dbErrorText } from '../lib/db.js';
 import { verifyInitData, isAdmin, appUrl, uploadPhoto, tg, tgSafe, getMe, PAY_TOKEN, BOT_TOKEN, ADMIN_IDS } from '../lib/tg.js';
-import { quote, createOrder, setStage, weigh, cancel, clientCancel, confirmWeight, userOrders, UserError } from '../lib/orders.js';
-import { parseOrderText, mergeSettings, localNow } from '../lib/logic.js';
+import { quote, createOrder, setStage, weigh, cancel, clientCancel, confirmWeight, userOrders, cleanPhone, UserError } from '../lib/orders.js';
+import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
 
 export const config = { maxDuration: 60 };
@@ -34,7 +34,8 @@ async function groupView(code, user) {
   const all = mergeLines(g.members.flatMap((m) => m.items || []));
   const q = all.length ? await quote(user, { items: all, mode: 'olib' }) : null;
   if (q) delete q.floor;
-  return { code: g.code, owner: Number(g.owner), isOwner: Number(g.owner) === user.id, status: g.status, orderId: g.order_id, members: g.members, merged: all, quote: q };
+  const members = g.members.map((m) => ({ name: m.name, items: m.items, me: Number(m.uid) === user.id, owner: Number(m.uid) === Number(g.owner) }));
+  return { code: g.code, isOwner: Number(g.owner) === user.id, status: g.status, orderId: g.order_id, members, merged: all, quote: q };
 }
 
 // ---------------- customer actions ----------------
@@ -50,20 +51,25 @@ const actions = {
   },
   async quote(ctx, b) { const { floor, ...q } = await quote(ctx.user, b); return q; }, // the floor price stays secret, like at the stall
   async parse(ctx, b) { return parseOrderText(str(b.text, 500), await getProducts()); },
-  async order(ctx, b) { return createOrder(ctx.user, { ...b, appUrl: ctx.appUrl }); },
+  async order(ctx, b) { const { groupCode, ...rest } = b; return createOrder(ctx.user, { ...rest, appUrl: ctx.appUrl }); },
   async orders(ctx) { return userOrders(ctx.user.id); },
   async cancel(ctx, b) { return clientCancel(ctx.user, b.id, ctx.appUrl); },
   async confirm(ctx, b) { return confirmWeight(ctx.user, b.id, !!b.accept, ctx.appUrl); },
   async coming(ctx, b) {
-    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
-    if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
+    const now = Date.now();
+    // once per 10 minutes per order, and only while it is open: no spamming the butcher
+    const rows = await sql`UPDATE qv_orders SET times = COALESCE(times, '{}'::jsonb) || jsonb_build_object('c', ${now}::bigint)
+      WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} AND status = 'active'
+        AND COALESCE((times->>'c')::bigint, 0) < ${now - 600000}::bigint RETURNING *`;
+    if (!rows[0]) return { ok: true, skipped: true };
     await notifyAdminsText(`🚶 #${rows[0].id}: mijoz rastaga yo‘lga chiqdi${b.minutes ? ` (~${Number(b.minutes)} daqiqa)` : ''}. ${esc(rows[0].name || '')}`);
     return { ok: true };
   },
   async rate(ctx, b) {
     const r = Math.max(1, Math.min(5, Number(b.rating) || 5));
-    const rows = await sql`UPDATE qv_orders SET rating = ${r}, review = ${str(b.review, 500)} WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} RETURNING *`;
-    if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
+    const rows = await sql`UPDATE qv_orders SET rating = ${r}, review = ${str(b.review, 500)}
+      WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} AND status = 'done' AND rating IS NULL RETURNING *`;
+    if (!rows[0]) throw new UserError('not_found', 'Faqat yakunlangan buyurtmani bir marta baholash mumkin');
     if (r <= 3 || b.review) await notifyAdminsText(`⭐ #${rows[0].id}: ${'★'.repeat(r)}${'☆'.repeat(5 - r)}${b.review ? '\n' + esc(str(b.review, 500)) : ''}`);
     return orderOut(rows[0]);
   },
@@ -72,6 +78,9 @@ const actions = {
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
     const text = str(b.text, 1000);
     if (text.length < 3 && !b.photo) throw new UserError('empty', 'Muammoni yozing yoki rasm qo‘shing');
+    const [{ perOrder, perDay }] = await sql`SELECT count(*) FILTER (WHERE order_id = ${rows[0].id})::int AS "perOrder",
+        count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS "perDay" FROM qv_complaints WHERE user_id = ${ctx.user.id}`;
+    if (perOrder >= 3 || perDay >= 5) throw new UserError('limit', 'Shikoyatingiz qabul qilingan. Qassob siz bilan bog‘lanadi');
     const caption = `⚠️ Shikoyat #${rows[0].id} — ${ctx.user.name || ''} ${rows[0].phone || ''}\n${text}`;
     let photo = '';
     if (b.photo) photo = (await uploadPhoto(b.photo, caption)).fileId;
@@ -88,6 +97,7 @@ const actions = {
     if (o.status !== 'active' || o.stage < 2) throw new UserError('wait', 'To‘lov go‘sht tortilgandan keyin ochiladi');
     if (o.confirm_needed) throw new UserError('confirm', 'Avval yangi summani tasdiqlang');
     const amount = Number(o.final_total || o.total);
+    if (!(amount > 0)) throw new UserError('amount', 'To‘lov summasi noto‘g‘ri');
     const link = await tg('createInvoiceLink', {
       title: `Qoriev's #${o.id}`, description: o.items.map((l) => `${l.name_uz} ${l.actualKg || l.kg} kg`).join(', ').slice(0, 250),
       payload: `order:${o.id}:${amount}`, provider_token: PAY_TOKEN, currency: 'UZS', prices: [{ label: 'Buyurtma', amount: amount * 100 }]
@@ -97,12 +107,12 @@ const actions = {
   async profile(ctx, b) {
     const lang = b.lang === 'ru' ? 'ru' : 'uz';
     const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening) };
-    const rows = await sql`UPDATE qv_users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${str(b.phone, 32)}, ''), phone),
+    const rows = await sql`UPDATE qv_users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${cleanPhone(b.phone)}, ''), phone),
       addresses = ${JSON.stringify(sanitizeAddresses(b.addresses))}::jsonb WHERE id = ${ctx.user.id} RETURNING *`;
     return userOut(rows[0]);
   },
   async subSave(ctx, b) {
-    const items = mergeLines((Array.isArray(b.items) ? b.items : []).slice(0, 10));
+    const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
     if (!items.length) throw new UserError('empty', 'Mahsulot tanlang');
     const wd = Math.max(0, Math.min(6, Number(b.weekday) || 0));
     const [{ c }] = await sql`SELECT count(*)::int AS c FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active`;
@@ -115,7 +125,9 @@ const actions = {
     return sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
   },
   async groupCreate(ctx, b) {
-    const items = mergeLines((Array.isArray(b.items) ? b.items : []).slice(0, 10));
+    const [{ c }] = await sql`SELECT count(*)::int AS c FROM qv_groups WHERE owner = ${ctx.user.id} AND created_at > now() - interval '1 day'`;
+    if (c >= 5) throw new UserError('limit', 'Bugun yetarlicha guruh ochdingiz');
+    const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
     if (!items.length) throw new UserError('empty', 'Avval savatga mahsulot qo‘shing');
     const code = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
     await sql`INSERT INTO qv_groups (code, owner, members) VALUES (${code}, ${ctx.user.id}, ${JSON.stringify([{ uid: ctx.user.id, name: ctx.user.name || 'Men', items }])}::jsonb)`;
@@ -127,23 +139,36 @@ const actions = {
     const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
     const g = rows[0];
     if (!g || g.status !== 'open') throw new UserError('closed', 'Guruh yopilgan');
-    const items = mergeLines((Array.isArray(b.items) ? b.items : []).slice(0, 10));
-    const members = g.members.filter((m) => Number(m.uid) !== ctx.user.id);
-    if (items.length) members.push({ uid: ctx.user.id, name: ctx.user.name || 'Qo‘shni', items });
-    if (members.length > 15) throw new UserError('full', 'Guruhda joy qolmadi');
-    await sql`UPDATE qv_groups SET members = ${JSON.stringify(members)}::jsonb WHERE code = ${code}`;
+    const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
+    if (g.members.filter((m) => Number(m.uid) !== ctx.user.id).length >= 15) throw new UserError('full', 'Guruhda joy qolmadi');
+    const mine = items.length ? [{ uid: ctx.user.id, name: ctx.user.name || 'Qo‘shni', items }] : [];
+    // replace only this member's share inside the database, so two neighbours joining at once both stay in
+    const upd = await sql`UPDATE qv_groups SET members = COALESCE((SELECT jsonb_agg(m) FROM jsonb_array_elements(members) m WHERE (m->>'uid')::bigint <> ${ctx.user.id}), '[]'::jsonb) || ${JSON.stringify(mine)}::jsonb
+      WHERE code = ${code} AND status = 'open' RETURNING code`;
+    if (!upd.length) throw new UserError('closed', 'Guruh yopilgan');
     if (items.length && Number(g.owner) !== ctx.user.id) await tgSafe('sendMessage', { chat_id: Number(g.owner), text: `👥 ${ctx.user.name || 'Qo‘shni'} guruh buyurtmangizga qo‘shildi (${code}).` });
     return groupView(code, ctx.user);
   },
   async groupSubmit(ctx, b) {
     const code = str(b.code, 12).toUpperCase();
-    const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
+    // claim the group first: a double tap cannot create two orders
+    const rows = await sql`UPDATE qv_groups SET status = 'ordering' WHERE code = ${code} AND owner = ${ctx.user.id} AND status = 'open' RETURNING *`;
     const g = rows[0];
-    if (!g || Number(g.owner) !== ctx.user.id) throw new UserError('forbidden', 'Faqat guruh egasi buyurtma bera oladi');
-    if (g.status !== 'open') throw new UserError('closed', 'Guruh buyurtmasi allaqachon berilgan');
+    if (!g) {
+      const ex = (await sql`SELECT owner FROM qv_groups WHERE code = ${code}`)[0];
+      if (!ex || Number(ex.owner) !== ctx.user.id) throw new UserError('forbidden', 'Faqat guruh egasi buyurtma bera oladi');
+      throw new UserError('closed', 'Guruh buyurtmasi allaqachon berilgan');
+    }
     const items = mergeLines(g.members.flatMap((m) => m.items || []));
-    const names = g.members.map((m) => `${m.name}: ${m.items.map((i) => i.pid + ' ' + i.kg + 'kg').join(', ')}`).join('; ');
-    const order = await createOrder(ctx.user, { ...b, items, groupCode: code, comment: [str(b.comment, 150), names].filter(Boolean).join(' | ').slice(0, 300), appUrl: ctx.appUrl });
+    const names = g.members.map((m) => `${m.name}: ${(m.items || []).map((i) => i.pid + ' ' + i.kg + 'kg').join(', ')}`).join('; ');
+    let order;
+    try {
+      const { groupCode, ...rest } = b;
+      order = await createOrder(ctx.user, { ...rest, items, groupCode: code, comment: [str(b.comment, 150), names].filter(Boolean).join(' | ').slice(0, 300), appUrl: ctx.appUrl });
+    } catch (e) {
+      await sql`UPDATE qv_groups SET status = 'open' WHERE code = ${code} AND status = 'ordering'`;
+      throw e;
+    }
     await sql`UPDATE qv_groups SET status = 'ordered', order_id = ${order.id} WHERE code = ${code}`;
     for (const m of g.members) if (Number(m.uid) !== ctx.user.id) await tgSafe('sendMessage', { chat_id: Number(m.uid), text: `👥 Guruh buyurtmasi #${order.id} berildi. Ulushingizni ${ctx.user.name || 'guruh egasi'} bilan kelishing.` });
     return order;
@@ -194,7 +219,8 @@ const admin = {
     return getProducts(true);
   },
   async settings(ctx, b) {
-    const s = mergeSettings(Object.assign(await getSettings(), b.settings || {}));
+    const incoming = b.settings && typeof b.settings === 'object' && !Array.isArray(b.settings) ? b.settings : {};
+    const s = safeSettings(mergeSettings({ ...(await getSettings()), ...incoming }));
     await saveSettings(s);
     return s;
   },
@@ -245,11 +271,12 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST kerak' });
   const body = (req.body && typeof req.body === 'object') ? req.body : (() => { try { return JSON.parse(req.body || '{}'); } catch (e) { return {}; } })();
   const action = String(body.action || '');
+  let showDetail = false;
   try {
     if (!BOT_TOKEN) throw new UserError('setup', 'Server sozlanmagan: Vercel’da BOT_TOKEN yo‘q');
     if (!hasDb) throw new UserError('setup', 'Server sozlanmagan: ma’lumotlar bazasi (Supabase yoki Neon) ulanmagan');
     await ensureDb();
-    const auth = verifyInitData(req.headers['x-init-data']);
+    const auth = verifyInitData(req.headers['x-init-data'], action.startsWith('admin.') ? 24 * 3600 : undefined);
     const ctx = { appUrl: appUrl(req), startParam: auth ? auth.startParam : '' };
     if (auth) {
       ctx.user = await upsertUser(auth.user, auth.startParam);
@@ -258,6 +285,7 @@ export default async function handler(req, res) {
     let fn;
     if (action.startsWith('admin.')) {
       if (!ctx.user || !isAdmin(ctx.user.id)) return res.status(403).json({ error: 'Bu bo‘lim faqat qassob uchun' });
+      showDetail = true;
       fn = admin[action.slice(6)];
     } else {
       fn = actions[action];
@@ -272,6 +300,6 @@ export default async function handler(req, res) {
     const why = dbErrorText(e);
     if (why) return res.status(503).json({ error: why, code: 'db' });
     const detail = ((e && e.code ? e.code + ': ' : '') + String((e && e.message) || e)).replace(/postgres(ql)?:\/\/\S+/g, '[url]').slice(0, 160);
-    return res.status(500).json({ error: 'Serverda xatolik. Birozdan keyin qayta urinib ko‘ring.', detail });
+    return res.status(500).json({ error: 'Serverda xatolik. Birozdan keyin qayta urinib ko‘ring.', ...(showDetail ? { detail } : {}) });
   }
 }

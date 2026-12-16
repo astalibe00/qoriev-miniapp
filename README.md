@@ -63,7 +63,7 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 | `ADMIN_IDS` | ha | qassob(lar)ning Telegram ID’si, vergul bilan. ID’ni bilish: botga `/id` yozing |
 | `POSTGRES_URL` / `DATABASE_URL` | ha | Supabase yoki Neon ulanganda o‘zi qo‘shiladi. Supabase’ni qo‘lda ulasangiz: Supabase → Connect → **Transaction pooler** manzilini `DATABASE_URL` ga qo‘ying |
 | `PAYMENT_PROVIDER_TOKEN` | yo‘q | BotFather → Payments → Click yoki Payme tokeni (karta to‘lovi uchun) |
-| `CRON_SECRET` | yo‘q | istalgan uzun matn (har kungi eslatmalarni himoyalaydi) |
+| `CRON_SECRET` | tavsiya | istalgan uzun tasodifiy matn (har kungi eslatmalarni begonalardan himoyalaydi) |
 
 O‘zgaruvchilarni qo‘shgach: **Deployments → ⋯ → Redeploy**.
 
@@ -98,3 +98,7 @@ Tayyor. Mijozlar botni ochib, «Buyurtma» tugmasini bosadi.
 - Oferta va maxfiylik matnini yurist bilan tasdiqlash.
 - Karta to‘lovi uchun Click yoki Payme bilan shartnoma va BotFather’dagi provider token.
 - Ovozni matnga aylantirish telefon brauzerining o‘zida ishlaydi. Telegram’ning Android ilovasida bu imkoniyat yo‘q, u yerda mijoz buyurtmani yozib yuboradi (bot ham yozma buyurtmani tushunadi).
+
+## Xavfsizlik
+
+Himoya qoidalari va tuzatilgan teshiklar: [SECURITY.md](SECURITY.md).

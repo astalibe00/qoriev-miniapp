@@ -1,11 +1,13 @@
-import { sql, ensureDb, hasDb, getProducts } from '../lib/db.js';
+import { sql, ensureDb, hasDb, getProducts, getSettings, saveSettings } from '../lib/db.js';
 import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
 import { encodeCart, localNow, CUTS } from '../lib/logic.js';
 
 // Runs every morning (vercel.json): weekly reminders and the optional Friday reminder.
 export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
-  if (secret && !safeEqual(req.headers.authorization || '', 'Bearer ' + secret)) return res.status(401).end();
+  if (secret) { if (!safeEqual(req.headers.authorization || '', 'Bearer ' + secret)) return res.status(401).end(); }
+  // without CRON_SECRET only Vercel's scheduler is let in, and every step below runs at most once a day anyway
+  else if (!/^vercel-cron\//.test(String(req.headers['user-agent'] || ''))) return res.status(401).end();
   if (!hasDb) return res.status(200).json({ skipped: 'no db' });
   await ensureDb();
   const base = appUrl(req), now = localNow();
@@ -23,7 +25,10 @@ export default async function handler(req, res) {
     });
     if (ok) { sent++; await sql`UPDATE qv_subscriptions SET last_sent = ${now.ymd}::date WHERE id = ${s.id}`; }
   }
-  if (now.day === 5) {
+  const st = await getSettings();
+  if (now.day === 5 && st.lastFriday !== now.ymd) {
+    st.lastFriday = now.ymd;
+    await saveSettings(st);
     const users = await sql`SELECT id, lang FROM qv_users WHERE NOT bot_blocked AND COALESCE((notif->>'friday')::boolean, false) LIMIT 900`;
     for (const u of users) {
       const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: u.lang === 'ru' ? '🍚 Пятница — день плова. Заказать мясо?' : '🍚 Juma — osh kuni. Go‘sht buyurtma qilamizmi?', reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });

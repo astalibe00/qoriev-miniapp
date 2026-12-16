@@ -126,22 +126,33 @@ async function onPreCheckout(q) {
   if (m) {
     const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(m[1])}`;
     const o = rows[0];
-    if (o && !o.paid && o.status === 'active' && Number(o.user_id) === q.from.id && Number(o.final_total || o.total) === Number(m[2]) && q.total_amount === Number(m[2]) * 100) ok = true;
+    if (o && !o.paid && o.status === 'active' && !o.confirm_needed && Number(o.stage) >= 2 && Number(o.user_id) === q.from.id && q.currency === 'UZS'
+      && Number(o.final_total || o.total) === Number(m[2]) && q.total_amount === Number(m[2]) * 100) ok = true;
     else if (o && o.paid) error = 'Buyurtma allaqachon to‘langan';
     else if (o) error = 'Summa o‘zgargan, ilovadan qayta to‘lang';
   }
   return tg('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: error });
 }
 
+// Telegram sends this only after our pre-checkout said yes. Still: record exactly what was charged,
+// keep the charge ids for refunds, and never mark the same order paid twice.
 async function onPaid(m) {
   const p = m.successful_payment;
-  const mm = /^order:(\d+):/.exec(p.invoice_payload || '');
+  const mm = /^order:(\d+):(\d+)$/.exec(p.invoice_payload || '');
   if (!mm) return;
-  const rows = await sql`UPDATE qv_orders SET paid = true WHERE id = ${Number(mm[1])} RETURNING *`;
-  if (rows[0]) {
-    await notifyAdminsText(`💳 #${rows[0].id} karta orqali to‘landi: ${fmt(p.total_amount / 100)} so‘m`);
-    await reply(m.chat.id, `✅ To‘lov qabul qilindi. Rahmat!`);
+  const amount = Math.round(Number(p.total_amount) / 100);
+  const rows = await sql`UPDATE qv_orders SET paid = true, paid_amount = ${amount}, paid_at = now(),
+      pay_charge_id = ${String(p.telegram_payment_charge_id || '').slice(0, 200)}, provider_charge_id = ${String(p.provider_payment_charge_id || '').slice(0, 200)}
+    WHERE id = ${Number(mm[1])} AND user_id = ${m.from.id} AND NOT paid RETURNING *`;
+  if (!rows[0]) {
+    await notifyAdminsText(`⚠️ Kutilmagan to‘lov: ${esc(p.invoice_payload)}, ${fmt(amount)} so‘m, mijoz ${m.from.id}. Click/Payme kabinetida tekshiring.`);
+    return;
   }
+  const o = rows[0];
+  const due = Number(o.final_total || o.total);
+  const off = p.currency !== 'UZS' || amount !== due;
+  await notifyAdminsText(`💳 #${o.id} karta orqali to‘landi: ${fmt(amount)} so‘m${off ? `\n⚠️ Summa buyurtmadan farq qiladi (${fmt(due)} so‘m) — tekshiring.` : ''}`);
+  await reply(m.chat.id, `✅ To‘lov qabul qilindi. Rahmat!`);
 }
 
 export default async function handler(req, res) {

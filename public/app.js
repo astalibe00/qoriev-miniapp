@@ -584,7 +584,7 @@ const SCREENS = {
   guruh(pr) {
     const g = S.group;
     if (!g || g.code !== pr.code) return `<div class="scr light">${topbar(t('Guruh buyurtmasi', 'Общий заказ'))}<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div></div>`;
-    const me = S.user && g.members.find((m) => Number(m.uid) === S.user.id);
+    const me = g.members.find((m) => m.me);
     const q = g.quote;
     const link = S.bot ? `https://t.me/${S.bot}?start=g_${g.code}` : '';
     const raw = q ? q.raw : 0;
@@ -592,7 +592,7 @@ const SCREENS = {
       ${topbar(t('Guruh buyurtmasi', 'Общий заказ'), true, `<span class="pill num">${esc(g.code)}</span>`)}
       <p class="sub a" style="--d:.03s;margin:0">${t('Birga olsangiz — ulgurji narx. Bitta manzilga.', 'Вместе — по оптовой цене. На один адрес.')}</p>
       ${g.status !== 'open' ? `<div class="ok-note">${t(`Buyurtma berilgan: #${g.orderId}`, `Заказ оформлен: #${g.orderId}`)}</div>` : ''}
-      <div class="col a" style="--d:.06s">${g.members.map((m) => { const mine = m.items.reduce((a, i) => a + (q && q.lines ? 0 : 0), 0); return `<div class="citem"><span class="ph" style="border-radius:50%;width:44px;height:44px;font-weight:800;color:var(--bordo)">${esc((m.name || '?').slice(0, 1))}</span><div class="info"><b>${esc(m.name)}${Number(m.uid) === g.owner ? t(' · egasi', ' · создатель') : ''}</b><span>${esc(m.items.map(itemLine).join('; '))}</span></div></div>`; }).join('')}</div>
+      <div class="col a" style="--d:.06s">${g.members.map((m) => { return `<div class="citem"><span class="ph" style="border-radius:50%;width:44px;height:44px;font-weight:800;color:var(--bordo)">${esc((m.name || '?').slice(0, 1))}</span><div class="info"><b>${esc(m.name)}${m.owner ? t(' · egasi', ' · создатель') : ''}</b><span>${esc(m.items.map(itemLine).join('; '))}</span></div></div>`; }).join('')}</div>
       ${q ? `<div class="lines a" style="--d:.1s">${q.lines.map((l) => `<div class="ln"><span class="k" style="font-size:14px">${esc(t(l.name_uz, l.name_ru))} · ${kgT(l.kg)} kg${l.wholesale ? t(' · ulgurji', ' · опт') : ''}</span><span class="v num">${fmt(l.sum)}</span></div>`).join('')}
         <div class="total"><span style="font-weight:800">${t('Umumiy', 'Всего')}</span><span class="v num" style="font-size:22px">${fmt(q.base)}</span></div></div>` : ''}
       ${g.status === 'open' ? `
@@ -666,7 +666,7 @@ function slotList() {
 function checkoutItems() { return S.co.groupCode && S.group && S.group.code === S.co.groupCode ? S.group.merged : S.cart; }
 function bargainText(b) {
   if (b.status === 'accepted') return t(`Mayli, <b>${fmt(b.agreed)}</b> so‘m — kelishdik!`, `Ладно, <b>${fmt(b.agreed)}</b> сум — договорились!`);
-  if (b.status === 'counter') return t(`${fmt(b.offer)} juda past. Oxirgi narx — <b>${fmt(b.counter)}</b> so‘m.`, `${fmt(b.offer)} — слишком мало. Последняя цена — <b>${fmt(b.counter)}</b> сум.`);
+  if (b.status === 'counter') return t(`${fmt(b.offer)} juda past. <b>${fmt(b.counter)}</b> so‘mga beraman.`, `${fmt(b.offer)} — слишком мало. Отдам за <b>${fmt(b.counter)}</b> сум.`);
   return t('Tarozidagi narxdan ko‘p taklif qildingiz — tarozi narxi yetarli.', 'Вы предложили больше цены на весах — хватит цены весов.');
 }
 
@@ -789,8 +789,8 @@ let map = null;
 function loadLeaflet() {
   if (window.L && window.L.map) return Promise.resolve();
   return new Promise((res, rej) => {
-    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
-    const js = document.createElement('script'); js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; js.onload = res; js.onerror = rej; document.head.appendChild(js);
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = '/vendor/leaflet/leaflet.js'; js.onload = res; js.onerror = rej; document.head.appendChild(js);
   });
 }
 async function initMap() {

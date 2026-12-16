@@ -38,7 +38,7 @@ test('bargain: accept above floor, counter below, server floor 5%', () => {
   assert.equal(a.goods, 210000);
   const c = price({ items: [{ pid: 'son', kg: 2 }], products: P, settings: S, mode: 'olib', offer: 190000, date: noon });
   assert.equal(c.bargain.status, 'counter');
-  assert.equal(c.bargain.counter, 205000);
+  assert.equal(c.bargain.counter, 211000); // halfway, never the floor itself
   assert.equal(c.goods, base);
 });
 

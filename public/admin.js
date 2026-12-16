@@ -165,7 +165,7 @@ const VIEWS = {
 };
 
 function get(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
-function set(o, path, v) { const ks = path.split('.'); let x = o; while (ks.length > 1) { const k = ks.shift(); if (x[k] == null) x[k] = {}; x = x[k]; } x[ks[0]] = v; }
+function set(o, path, v) { const ks = path.split('.'); if (ks.some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype')) return; let x = o; while (ks.length > 1) { const k = ks.shift(); if (x[k] == null) x[k] = {}; x = x[k]; } x[ks[0]] = v; }
 
 // ---------------- sheets ----------------
 function renderSheet() {

@@ -4,7 +4,7 @@ import { tg, appUrl, webhookSecret, safeEqual, BOT_TOKEN, ADMIN_IDS, PAY_TOKEN }
 // GET: shows what is configured (no secrets). POST {token}: connects the bot to this deployment.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
-  const status = { botToken: !!BOT_TOKEN, database: hasDb, dbKind, admins: ADMIN_IDS.length, payments: !!PAY_TOKEN, url: appUrl(req) };
+  const status = { botToken: !!BOT_TOKEN, database: hasDb, dbKind, admins: ADMIN_IDS.length, payments: !!PAY_TOKEN, cronSecret: !!process.env.CRON_SECRET, url: appUrl(req) };
   if (req.method === 'GET') {
     if (hasDb) { try { await ensureDb(); status.dbOk = true; } catch (e) { status.dbOk = false; status.dbCode = e.code || ''; status.dbError = dbErrorText(e) || String(e.message || e).replace(/postgres(ql)?:\/\/[^\s]+/g, '[url]').slice(0, 300); } }
     return res.status(200).json(status);
