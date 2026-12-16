@@ -30,7 +30,7 @@ Bu fayl ilovada qanday himoya borligini va 2026-yil dekabridagi tekshiruvda nima
 | 15 | Xavfsizlik sarlavhalari yo'q edi | XSS, clickjacking | CSP, nosniff, HSTS, Referrer/Permissions-Policy (`vercel.json`) |
 | 16 | Server xato tafsilotlari mijozga ko'rinardi | Ichki ma'lumot sizishi | Tafsilot faqat qassobga |
 
-Har bir teshik uchun testda hujum yozilgan. Barcha tekshiruvlar Neon va Postgres drayverlarida o'tadi.
+Har bir teshik hujum testi bilan tekshirildi: eski kodda hujum ishlagan, yangisida to'xtaydi. Tekshiruvlar Neon va Postgres drayverlarida o'tkazildi.
 
 ## Qassob nima qilishi kerak
 
