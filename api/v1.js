@@ -7,6 +7,7 @@ import { shareState, bookShare, cancelShare, adminShares } from '../lib/shares.j
 import { sendBackup } from '../lib/backup.js';
 import { announceState, announceStep, announceSoon } from '../lib/announce.js';
 import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
+import { haggleTurn, cartKey, limitWords } from '../lib/haggle.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
 
 export const config = { maxDuration: 60 };
@@ -54,21 +55,50 @@ const actions = {
     const share = settings.share.enabled ? await shareState(ctx.user.id) : { enabled: false };
     return { ...out, user: ctx.user, isAdmin: isAdmin(ctx.user.id), orders: await userOrders(ctx.user.id), subs, doneCount: done, startParam: ctx.startParam, share };
   },
+  // Prices and haggling. `hg` is one turn of the conversation with the butcher (lib/haggle.js):
+  // 'offer' (customer's price), 'soft' ("arzonroq bo'lmaydimi?"), 'accept' (his last price), 'reset'.
+  // The agreed price is kept on the server; the order uses only that, never a number sent by the app.
   async quote(ctx, b) {
-    // each new price offered counts; after `bargainPerDay` offers a day the price is simply the price
-    if (ctx.user && b.offer != null && Number(b.offer) > 0) {
-      const lim = Number((await getSettings()).bargainPerDay) || 0;
-      const today = localNow().ymd, offer = Math.round(Number(b.offer));
-      const [r] = await sql`UPDATE qv_users SET bargain_n = CASE WHEN bargain_day = ${today}::date THEN bargain_n + (CASE WHEN bargain_last = ${offer} THEN 0 ELSE 1 END) ELSE 1 END,
-          bargain_day = ${today}::date, bargain_last = ${offer} WHERE id = ${ctx.user.id} RETURNING bargain_n`;
-      if (lim && r && Number(r.bargain_n) > lim) {
-        const { floor, ...q } = await quote(ctx.user, { ...b, offer: null });
-        return { ...q, bargain: { status: 'limit', offer } };
+    const user = ctx.user;
+    const settings = await getSettings();
+    const today = localNow().ymd, key = cartKey(b.items);
+    let st = null, limited = false;
+    if (user) {
+      const [u] = await sql`SELECT haggle FROM qv_users WHERE id = ${user.id}`;
+      const h = u && u.haggle;
+      st = h && h.day === today && h.key === key ? h.s : null;
+      if (['offer', 'soft', 'accept', 'reset'].includes(b.hg) && settings.bargain.enabled) {
+        const lim = Number(settings.bargainPerDay) || 0;
+        const [r] = await sql`UPDATE qv_users SET bargain_n = CASE WHEN bargain_day = ${today}::date THEN bargain_n + 1 ELSE 1 END, bargain_day = ${today}::date
+          WHERE id = ${user.id} RETURNING bargain_n`;
+        if (b.hg === 'reset') st = null;
+        else if (lim && r && Number(r.bargain_n) > lim && !(b.hg === 'accept' && st)) limited = true;
+        else {
+          const q0 = await quote(user, { ...b, offer: null });
+          if (q0.base > 0 && !q0.errors.includes('empty')) {
+            const counted = q0.lines.filter((l) => l.left != null && !l.gift);
+            const [{ done }] = await sql`SELECT count(*)::int AS done FROM qv_orders WHERE user_id = ${user.id} AND status = 'done'`;
+            const [hh, mm] = String(settings.hours.close || '19:00').split(':').map(Number);
+            const c = {
+              meatKg: q0.meatKg, doneOrders: done, minutesToClose: (hh || 0) * 60 + (mm || 0) - localNow().minutes,
+              plenty: counted.length > 0 && counted.every((l) => l.left >= l.kg * 3), scarce: counted.some((l) => l.left < l.kg * 2),
+              name: String(user.name || '').split(' ')[0].slice(0, 20)
+            };
+            const turn = haggleTurn({ base: q0.base, floorPercent: Number(settings.bargain.floorPercent) || 0, offer: b.offer, kind: b.hg, state: st, c, seed: `${user.id}|${today}|${key}` });
+            st = turn.state;
+          }
+        }
+        await sql`UPDATE qv_users SET haggle = ${st ? JSON.stringify({ day: today, key, s: st }) : null}::jsonb WHERE id = ${user.id}`;
       }
     }
-    const { floor, ...q } = await quote(ctx.user, b);
-    return q;
-  }, // the floor price stays secret, like at the stall
+    const probe = await quote(user, { ...b, offer: null });
+    if (st && st.base !== probe.base) st = null; // the price changed (e.g. evening discount began): start over
+    const { floor, ...q } = st && st.agreed ? await quote(user, { ...b, offer: st.agreed }) : probe;
+    const last = st ? [...st.log].reverse().find((x) => x.who === 'him') : null;
+    let bargain = st ? { status: last ? last.status : 'counter', ask: st.ask, agreed: st.agreed, final: st.final, log: st.log } : null;
+    if (limited) bargain = { ...(bargain || { log: [] }), status: 'limit', say: limitWords() };
+    return { ...q, bargain };
+  },
   async parse(ctx, b) { return parseOrderText(str(b.text, 500), await getProducts()); },
   async order(ctx, b) { const { groupCode, ...rest } = b; return createOrder(ctx.user, { ...rest, appUrl: ctx.appUrl }); },
   async orders(ctx) { return userOrders(ctx.user.id); },

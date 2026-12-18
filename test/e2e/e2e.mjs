@@ -34,12 +34,20 @@ r = await call(U1, 'quote', { items, mode: 'yetkazish' }); ok(r.data.errors.incl
 ok(r.data.floor === undefined, 'floor hidden from client');
 r = await call(U1, 'quote', { items, mode: 'yetkazish', address: near }); ok(r.data.errors.length === 0 && r.data.fee === 10000 && r.data.extras === 15000, 'delivery fee + extras', r.data);
 const base = r.data.base;
-r = await call(U1, 'quote', { items, mode: 'yetkazish', address: near, offer: Math.round(base * 0.8) }); ok(r.data.bargain.status === 'counter', 'low offer countered', r.data.bargain);
-const counter = r.data.bargain.counter;
-r = await call(U1, 'order', { items, mode: 'yetkazish', address: near, offer: Math.round(base * 0.8), phone: '+998901112233' }); ok(r.status === 400 && r.code === 'counter', 'order with countered offer refused');
+// haggling: a short conversation with the butcher
+const hq = (extra) => call(U1, 'quote', { items, mode: 'yetkazish', address: near, ...extra });
+r = await hq({ hg: 'offer', offer: Math.round(base * 0.8) }); const hb1 = r.data.bargain;
+ok(hb1.status === 'counter' && hb1.ask < base && hb1.ask % 1000 === 0 && r.data.goods === base && hb1.log.length === 2 && hb1.log[1].uz, 'low offer: butcher answers with a round counter in words', hb1);
+r = await hq({ hg: 'offer', offer: Math.round(base * 0.8) }); ok(r.data.bargain.ask <= hb1.ask && r.data.bargain.log[3].uz !== hb1.log[1].uz, 'he does not repeat the same sentence', r.data.bargain.log);
+r = await hq({ offer: Math.round(base * 0.8) }); ok(r.data.goods === base, 'a price that was not agreed is never applied');
+r = await hq({ hg: 'soft' }); const hb2 = r.data.bargain; ok(hb2.ask <= r.data.base && hb2.log.some((e) => e.kind === 'soft'), '"arzonroq bo‘lmaydimi?" moves the talk', hb2);
+r = await hq({ hg: 'accept' }); ok(r.data.bargain.status === 'accepted' && r.data.bargain.agreed === hb2.ask && r.data.goods === hb2.ask, 'customer takes the last price', r.data.bargain);
+const counter = r.data.bargain.agreed;
+r = await hq({ offer: counter }); ok(r.data.goods === counter && r.data.bargain.agreed === counter, 'agreed price kept on re-quote');
+r = await call(U1, 'quote', { items: [{ pid: 'son', kg: 1, cut: 'kubik' }], mode: 'yetkazish', address: near, offer: counter }); ok(!r.data.bargain && r.data.goods === r.data.base, 'another cart starts a new conversation');
 r = await call(U1, 'order', { items, mode: 'yetkazish', address: near, offer: counter }); ok(r.status === 400 && r.code === 'phone', 'phone required');
 r = await call(U1, 'order', { items, mode: 'yetkazish', address: near, offer: counter, phone: '+998901112233', tolerance: true, comment: '<b>test</b>' });
-ok(r.ok && r.data.id === 1001 && r.data.goods === counter, 'order created at counter price', r);
+ok(r.ok && r.data.id === 1001 && r.data.goods === counter, 'order created at the agreed price', r);
 const o1 = r.data;
 let L = await log();
 const adminMsg = L.find((x) => x.method === 'sendMessage' && x.body.chat_id === 1000 && x.body.text.includes('#1001'));
@@ -262,9 +270,9 @@ await q(`UPDATE qv_orders SET created_at = now() - interval '30 hours' WHERE id 
 await q(`UPDATE qv_settings SET value = jsonb_set(value, '{lastStale}', '0') WHERE key = 'main'`);
 r = await call(ADM, 'admin.boot'); ok(r.data.recent.some((o) => o.id === st1.id && o.status === 'cancelled' && /avtomatik/.test(o.cancel_reason)), 'order nobody accepted for 30 h is closed', r.data.recent.find((o) => o.id === st1.id));
 // bargaining limit (2 offers a day)
-const bq = (o) => call(U6, 'quote', { items: [{ pid: 'boyin', kg: 2, cut: 'kubik' }], mode: 'olib', offer: o });
-await bq(150000); await bq(150000); await bq(160000); r = await bq(170000);
-ok(r.data.bargain && r.data.bargain.status === 'limit' && r.data.goods === r.data.base, 'third distinct offer of the day is not accepted');
+const bq = (o) => call(U6, 'quote', { items: [{ pid: 'boyin', kg: 2, cut: 'kubik' }], mode: 'olib', hg: 'offer', offer: o });
+await bq(150000); await bq(160000); r = await bq(170000);
+ok(r.data.bargain && r.data.bargain.status === 'limit' && r.data.bargain.say.uz && r.data.goods === r.data.base, 'after the daily number of turns the butcher stops haggling kindly', r.data.bargain);
 // subscription reminder → one tap order
 r = await call(U7, 'subSave', { items: [{ pid: 'boyin', kg: 1, cut: 'kubik' }], weekday: new Date(Date.now() + 5 * 3600e3).getUTCDay() });
 await q(`UPDATE qv_subscriptions SET last_sent = NULL WHERE user_id = 7000`);
@@ -294,15 +302,24 @@ r = await call(ADM, 'admin.customers', { filter: 'unreg' }); ok(r.data.list.leng
 r = await call(ADM, 'admin.customer', { id: 2000 }); ok(r.ok && r.data.user.id === 2000 && r.data.orders.length > 0 && r.data.orders.every((o) => o.user_id === 2000), 'customer card with order history');
 r = await call(ADM, 'admin.messageUser', { userId: 2000, text: 'Salom! Bugun yangi go‘sht.' }); L = await log();
 ok(r.ok && L.filter((x) => x.method === 'sendMessage').pop().body.text.includes('Bugun yangi go‘sht'), 'butcher writes to a customer');
+// release note: everybody who was here at release gets it once; newcomers never get an old note
+await q(`UPDATE qv_users SET news_version = NULL`); // pretend all current customers are from before the release
+await q(`DELETE FROM qv_settings WHERE key = 'announce_state'`);
 r = await call(ADM, 'admin.announce'); const ann0 = r.data;
-ok(ann0.latest.version && ann0.audience > 3 && /Nimalar yangi/.test(ann0.preview), 'release note ready', { v: ann0.latest.version, aud: ann0.audience });
+ok(ann0.latest.version && ann0.pending > 3 && ann0.sent === 0 && /Nimalar yangi/.test(ann0.preview), 'release note ready for existing customers', ann0);
 await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } }); // a settings save must not reset the progress
-r = await call(ADM, 'admin.announce', { send: true }); ok(r.ok && r.data.done && r.data.sent >= 3, 'announcement sent to everyone', r.data);
-L = await log(); const got = L.filter((x) => x.method === 'sendMessage' && /Nimalar yangi|Что нового/.test(x.body.text || ''));
+r = await call(ADM, 'admin.announce', { send: true }); ok(r.ok && r.data.done && r.data.sent >= 3, 'announcement sent to everyone who was here', r.data);
+L = await log(); const isNote = (x) => x.method === 'sendMessage' && /Nimalar yangi|Что нового/.test(x.body.text || '');
+const got = L.filter(isNote);
 const per = {}; got.forEach((x) => { per[x.body.chat_id] = (per[x.body.chat_id] || 0) + 1; });
 ok(Object.values(per).every((n) => n === 1) && got.every((x) => x.body.parse_mode === 'HTML' && x.body.reply_markup.inline_keyboard[0][0].web_app), 'each customer gets it once, styled, with a button', per);
-r = await call(ADM, 'admin.announce', { send: true }); ok(r.data.done && r.data.sent === Object.keys(per).length, 'second send does nothing');
-await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } });
-r = await call(ADM, 'admin.announce'); ok(r.data.done, 'progress survives a settings save');
+// a brand-new customer registers after the release
+const NEWBIE = { id: 9100, first_name: 'Nodira' };
+const nb = (id, extra) => bot({ update_id: 900 + id, message: { message_id: 900 + id, chat: { id: 9100, type: 'private' }, from: NEWBIE, ...extra } });
+await nb(1, { text: '/start' }); await nb(2, { contact: { user_id: 9100, phone_number: '998907770011' } }); await nb(3, { text: 'Nodira' }); await nb(4, { text: 'Yunusobod 4-kvartal, 7-uy' });
+await call(ADM, 'admin.announce', { send: true }); await fetch(B + '/api/cron', CRON);
+L = await log(); ok(!L.some((x) => isNote(x) && x.body.chat_id === 9100), 'a newcomer never receives the old release note');
+ok(L.filter(isNote).length === got.length, 'nobody got it a second time (manual send, cron, bot activity)');
+r = await call(ADM, 'admin.announce'); ok(r.data.done && r.data.pending === 0, 'state: done, nobody waiting', r.data);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -325,11 +325,11 @@ function VIEW_ANNOUNCE() {
   const a = S.ann;
   if (!a) { loadAnn(); return '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>'; }
   return `<div class="box"><h3>v${esc(a.latest.version)} · ${esc(a.latest.date)}</h3>
-      <div class="sub">${a.done ? `✅ ${a.sent} ta mijozga yuborilgan` : a.version === a.latest.version ? `Yuborilmoqda: ${a.sent} / ${a.audience}` : `Hali yuborilmagan · ${a.audience} ta mijoz oladi`}</div>
+      <div class="sub">${a.done ? `✅ ${a.sent} ta mijozga yuborilgan` : a.sent ? `Yuborilmoqda: ${a.sent} / ${a.audience}` : `Hali yuborilmagan · ${a.pending} ta mijoz oladi`}</div>
       <div class="tgprev">${a.preview.replace(/\n/g, '<br>')}<div class="tgbtn">🥩 Ochish</div></div>
       ${tg('announce.enabled', 'Yangi versiya chiqqanda avtomatik yuborish')}
       ${!a.done ? `<button class="btn red w" data-a="annSend">Hozir yuborish</button>` : ''}
-      <div class="hint">Dasturchi yangi imkoniyat qo‘shganda versiya yozuvi (lib/changelog.js) yangilanadi va xabar har bir mijozga bir marta, chiroyli ko‘rinishda boradi. Botni to‘xtatganlarga yuborilmaydi.</div></div>
+      <div class="hint">Xabar faqat yangilanish chiqqan paytda bor bo‘lgan mijozlarga, har biriga bir marta boradi. Keyin qo‘shilgan yangi mijozlarga eski yangilanish xabari yuborilmaydi — ular faqat ro‘yxatdan o‘tish xabarini oladi. Botni to‘xtatganlarga ham yuborilmaydi.</div></div>
     ${S.dirty ? `<div class="savebar"><button class="btn red" data-a="ssave">Saqlash</button></div>` : ''}`;
 }
 async function loadAnn() { try { S.ann = await api('admin.announce'); render(); } catch (e) {} }

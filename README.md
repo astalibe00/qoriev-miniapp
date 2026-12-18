@@ -131,3 +131,7 @@ Yangi mijoz /start bosganda bot 3 qadam so‘raydi: telefon (tugma bilan), ism v
 ## Yangilanish xabari (har bir versiyada)
 
 Mijozlar sezadigan yangilik chiqarganda `lib/changelog.js` faylining boshiga yangi versiya yozuvini qo‘shing (raqam, sana, uz/ru ro‘yxat) va deploy qiling. Shundan keyin tizim har bir mijozga bitta chiroyli xabar yuboradi — partiyalab, takrorlamasdan, botni to‘xtatganlarsiz. Holati va qo‘lda yuborish: Qassob paneli → Boshqa → «Yangilanish xabarlari».
+
+## Savdolashish qanday ishlaydi
+
+Qassob har bir mijoz va savat uchun o‘zining eng past narxini belgilaydi (do‘kon chegarasi ichida): katta buyurtma, doimiy mijoz, yopilishga oz qolgan vaqt va rastada go‘sht ko‘pligi chegirmani oshiradi; go‘sht kam qolganda kamaytiradi. U birdan tushmaydi: avval farqning yarmicha, keyin uchdan biricha yon beradi, so‘ng «oxirgi narx» deydi. Narxlar yaxlit (213 000, 1 050 000), javoblar har xil va bir suhbatda takrorlanmaydi, ozgina farqqa «mayli» deydi. Natijalar mijoz, kun va savatga bog‘langan — ilovani qayta ochib, yaxshiroq narx «ovlab» bo‘lmaydi. Buyurtmada faqat serverda kelishilgan narx ishlatiladi (`lib/haggle.js`).
