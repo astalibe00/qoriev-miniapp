@@ -4,6 +4,8 @@ import { setStage, weigh, cancel, splitTotal, createOrder, UserError } from '../
 import { preCheckout, paid } from '../lib/payments.js';
 import { parseOrderText, encodeCart, CUTS, localNow } from '../lib/logic.js';
 import { adminText, adminKeyboard, notifyAdminsText, fmt } from '../lib/notify.js';
+import { startRegistration, handleRegistration } from '../lib/register.js';
+import { announceSoon } from '../lib/announce.js';
 
 export const config = { maxDuration: 30 };
 
@@ -25,6 +27,11 @@ async function onMessage(m, base) {
   const ru = user.lang === 'ru';
   const text = String(m.text || m.caption || '').trim();
 
+  // registration answers (phone, name, address) come first; commands still work in between
+  if (user.reg_step && (!text.startsWith('/') || m.contact || m.location)) {
+    if (await handleRegistration(m, user, base)) return;
+  }
+
   if (m.contact) {
     if (m.contact.user_id === from.id) {
       await sql`UPDATE qv_users SET phone = ${String(m.contact.phone_number).slice(0, 32)} WHERE id = ${from.id}`;
@@ -33,9 +40,11 @@ async function onMessage(m, base) {
     return;
   }
 
+  if (text === '/royxat' || text === '/reg' || text === '/register') return startRegistration(user, chatId);
   if (text.startsWith('/start')) {
     const param = text.split(' ')[1] || '';
     if (param.startsWith('ref')) await upsertUser(from, param);
+    if (!user.registered || param === 'reg') return startRegistration(user, chatId, param === 'reg' ? '' : param);
     let url = base, label = ru ? '🥩 Открыть магазин' : '🥩 Do‘konni ochish';
     if (/^g_[A-Z0-9]+$/i.test(param)) { url = base + '/?g=' + param.slice(2).toUpperCase(); label = ru ? '👥 Открыть общий заказ' : '👥 Guruh buyurtmasini ochish'; }
     else if (/^o_\d+$/.test(param)) url = base + '/?o=' + param.slice(2);
@@ -86,6 +95,8 @@ async function onMessage(m, base) {
   if (m.voice || m.audio) return reply(chatId, ru
     ? 'Голосовые сообщения пока не распознаю. Напишите заказ текстом или нажмите микрофон в приложении.'
     : 'Ovozli xabarni hozircha tushunmayman. Buyurtmani yozib yuboring yoki ilovadagi mikrofonni bosing.', { reply_markup: openKb(base) });
+
+  if (!user.registered && !isAdmin(from.id) && (text || m.location) && !text.startsWith('/')) return startRegistration(user, chatId);
 
   if (text && !text.startsWith('/')) {
     const products = await getProducts();
@@ -161,6 +172,7 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('bot', e);
   }
+  announceSoon(base); // a new version is announced to customers in the background
   // always 200 so Telegram does not retry the same update forever
   return res.status(200).json({ ok: true });
 }

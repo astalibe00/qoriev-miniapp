@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
-import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut, userOut, dbErrorText } from '../lib/db.js';
+import { sql, ensureDb, hasDb, getSettings, saveSettings, setSettingKey, getProducts, upsertUser, getUser, orderOut, userOut, dbErrorText } from '../lib/db.js';
 import { verifyInitData, isAdmin, appUrl, uploadPhoto, tg, tgSafe, getMe, PAY_TOKEN, BOT_TOKEN, ADMIN_IDS } from '../lib/tg.js';
 import { quote, createOrder, setStage, weigh, cancel, clientCancel, confirmWeight, userOrders, cleanPhone, closeStale, noShow, setBlocked, UserError } from '../lib/orders.js';
 import { invoiceLink } from '../lib/payments.js';
 import { shareState, bookShare, cancelShare, adminShares } from '../lib/shares.js';
 import { sendBackup } from '../lib/backup.js';
+import { announceState, announceStep, announceSoon } from '../lib/announce.js';
 import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
 
@@ -190,8 +191,7 @@ const admin = {
     // tidy up forgotten orders at most once an hour, whenever the butcher opens the panel
     const st0 = await getSettings();
     if (!st0.lastStale || Date.now() - Number(st0.lastStale) > 3600e3) {
-      st0.lastStale = Date.now();
-      await saveSettings(st0);
+      await setSettingKey('lastStale', Date.now());
       await closeStale(ctx.appUrl, 20);
     }
     const [settings, products] = await Promise.all([getSettings(), getProducts(true)]);
@@ -224,6 +224,42 @@ const admin = {
   async shares() { return adminShares(); },
   async shareCancel(ctx, b) { return cancelShare(b.id); },
   async backup(ctx) { return sendBackup(ctx.user.id); },
+  async announce(ctx, b) {
+    if (b.send) await announceStep(ctx.appUrl, 200);
+    return announceState();
+  },
+  // CRM: customers with their totals, newest activity first
+  async customers(ctx, b) {
+    const q = str(b.q, 60).trim();
+    const like = '%' + q.replace(/[%_\\]/g, '') + '%';
+    const digits = q.replace(/\D/g, '');
+    const f = ['blocked', 'noshow', 'new', 'unreg'].includes(b.filter) ? b.filter : 'all';
+    const off = Math.max(0, Math.min(5000, Number(b.offset) || 0));
+    const rows = await sql`SELECT u.id, u.name, u.username, u.phone, u.registered, u.blocked, u.no_shows, u.bonus, u.gifts, u.loyal_kg, u.created_at, u.last_seen, u.bot_blocked,
+        COALESCE(o.done, 0)::int AS done, COALESCE(o.spent, 0)::bigint AS spent, o.last_at, COALESCE(o.active, 0)::int AS active
+      FROM qv_users u LEFT JOIN (SELECT user_id, count(*) FILTER (WHERE status = 'done') AS done, sum(COALESCE(final_total, total)) FILTER (WHERE status = 'done') AS spent,
+          max(created_at) AS last_at, count(*) FILTER (WHERE status = 'active') AS active FROM qv_orders GROUP BY user_id) o ON o.user_id = u.id
+      WHERE (${q} = '' OR u.name ILIKE ${like} OR (${digits} <> '' AND (regexp_replace(COALESCE(u.phone, ''), '[^0-9]', '', 'g') LIKE ${'%' + digits + '%'} OR u.id::text = ${digits})))
+        AND (${f} = 'all' OR (${f} = 'blocked' AND u.blocked) OR (${f} = 'noshow' AND u.no_shows > 0) OR (${f} = 'new' AND u.created_at > now() - interval '7 days') OR (${f} = 'unreg' AND NOT u.registered))
+      ORDER BY COALESCE(o.last_at, u.last_seen) DESC NULLS LAST LIMIT 50 OFFSET ${off}`;
+    const [{ total, regd, blk }] = await sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE registered)::int AS regd, count(*) FILTER (WHERE blocked)::int AS blk FROM qv_users`;
+    return { list: rows.map((u) => ({ ...u, id: Number(u.id), spent: Number(u.spent), loyal_kg: Number(u.loyal_kg) || 0 })), total, registered: regd, blocked: blk };
+  },
+  async customer(ctx, b) {
+    const u = await getUser(Number(b.id));
+    if (!u) throw new UserError('not_found', 'Mijoz topilmadi');
+    const orders = await sql`SELECT * FROM qv_orders WHERE user_id = ${u.id} ORDER BY id DESC LIMIT 30`;
+    const shares = await sql`SELECT id, count, amount, paid, status, event FROM qv_shares WHERE user_id = ${u.id} ORDER BY id DESC LIMIT 10`;
+    return { user: u, orders: orders.map(orderOut), shares };
+  },
+  async messageUser(ctx, b) {
+    const text = str(b.text, 1000).trim();
+    if (!text) throw new UserError('empty', 'Xabar matnini yozing');
+    const s = await getSettings();
+    const ok = await tgSafe('sendMessage', { chat_id: Number(b.userId), text: `💬 ${s.shop.name}: ${text}` });
+    if (!ok) throw new UserError('send', 'Yuborilmadi: mijoz botni to‘xtatgan bo‘lishi mumkin');
+    return { ok: true };
+  },
   async stage(ctx, b) { return setStage(b.id, Number(b.stage), ctx.appUrl); },
   async weigh(ctx, b) {
     let photo = null;
@@ -261,7 +297,11 @@ const admin = {
   },
   async settings(ctx, b) {
     const incoming = b.settings && typeof b.settings === 'object' && !Array.isArray(b.settings) ? b.settings : {};
-    const s = safeSettings(mergeSettings({ ...(await getSettings()), ...incoming }));
+    const cur = await getSettings();
+    const s = safeSettings(mergeSettings({ ...cur, ...incoming }));
+    // progress kept by the server (announcements, daily jobs) is never replaced by the panel's older copy
+    for (const k of ['lastStale', 'lastEvening', 'lastBackup', 'lastFriday']) s[k] = cur[k];
+    s.announce = { ...(cur.announce || {}), enabled: incoming.announce ? incoming.announce.enabled !== false : (cur.announce || {}).enabled !== false };
     await saveSettings(s);
     return s;
   },

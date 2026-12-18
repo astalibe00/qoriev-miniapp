@@ -407,3 +407,15 @@ textarea.input { height: 90px; padding: 12px 14px; resize: none; }
 .dots7.big i { width: 26px; height: 26px; }
 .meter { height: 10px; border-radius: 6px; background: rgba(255,255,255,.12); margin-top: 10px; overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--gold); border-radius: 6px; transition: width .4s var(--ease-out); }
+
+/* ---------- cart as a tab, orders in the profile, registration prompt ---------- */
+.buybar.over-nav { bottom: calc(18px + 74px + var(--safe-b)); padding: 18px 18px 10px; background: linear-gradient(rgba(253,249,242,0), var(--cream) 34%); }
+.cartscr { padding-bottom: 250px; }
+#nav .cnt.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; top: 10px; right: 50%; margin-right: -18px; }
+.link { color: var(--bordo); font-weight: 800; font-size: 14px; min-height: 44px; padding: 0 4px; }
+.reg { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #fff; border: 2px solid var(--gold); color: var(--ink); }
+.dark .reg, .home .reg { background: var(--surface); color: var(--cream); }
+.reg b { font-size: 16px; }
+.reg span { font-size: 13px; line-height: 1.45; color: var(--muted-l); }
+.dark .reg span, .home .reg span { color: #E3D3CB; }
+.reg .btn { align-self: flex-start; }

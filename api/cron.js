@@ -1,4 +1,5 @@
-import { sql, ensureDb, hasDb, getProducts, getSettings, saveSettings } from '../lib/db.js';
+import { sql, ensureDb, hasDb, getProducts, getSettings, setSettingKey } from '../lib/db.js';
+import { announceStep } from '../lib/announce.js';
 import { closeStale } from '../lib/orders.js';
 import { sendBackup } from '../lib/backup.js';
 import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
@@ -33,8 +34,7 @@ export default async function handler(req, res) {
   }
   const st = await getSettings();
   if (now.day === 5 && st.lastFriday !== now.ymd) {
-    st.lastFriday = now.ymd;
-    await saveSettings(st);
+    await setSettingKey('lastFriday', now.ymd);
     const users = await sql`SELECT id, lang FROM qv_users WHERE NOT bot_blocked AND COALESCE((notif->>'friday')::boolean, false) LIMIT 900`;
     for (const u of users) {
       const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: u.lang === 'ru' ? '🍚 Пятница — день плова. Заказать мясо?' : '🍚 Juma — osh kuni. Go‘sht buyurtma qilamizmi?', reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });
@@ -43,12 +43,11 @@ export default async function handler(req, res) {
   }
   let backup = null;
   if (now.day === 0 && st.lastBackup !== now.ymd) {
-    const s2 = await getSettings();
-    s2.lastBackup = now.ymd;
-    await saveSettings(s2);
+    await setSettingKey('lastBackup', now.ymd);
     try { backup = await sendBackup(); } catch (e) { backup = { error: String(e.message || e).slice(0, 200) }; }
   }
-  return res.status(200).json({ ok: true, sent, closed, backup });
+  const announce = await announceStep(base, 600).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
+  return res.status(200).json({ ok: true, sent, closed, backup, announce });
 }
 
 // Evening market: one message a day to customers who asked for it in their profile
@@ -57,8 +56,7 @@ async function eveningAlert(base, now) {
   const ev = st.evening || {};
   if (!ev.enabled || !(Number(ev.percent) > 0) || !(st.hours.days || []).includes(now.day)) return { ok: true, skipped: 'off' };
   if (st.lastEvening === now.ymd) return { ok: true, skipped: 'sent' };
-  st.lastEvening = now.ymd;
-  await saveSettings(st);
+  await setSettingKey('lastEvening', now.ymd);
   const users = await sql`SELECT id, lang FROM qv_users WHERE NOT bot_blocked AND NOT blocked AND COALESCE((notif->>'evening')::boolean, false) LIMIT 900`;
   let sent = 0;
   for (const u of users) {

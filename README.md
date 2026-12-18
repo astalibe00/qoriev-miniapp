@@ -123,3 +123,11 @@ npm run test:e2e  # butun ilova: xotiradagi baza va soxta Telegram bilan
 ```
 
 GitHub’da har push’da ikkalasi avtomatik ishlaydi (`.github/workflows/test.yml`).
+
+## Ro‘yxatdan o‘tish (bot)
+
+Yangi mijoz /start bosganda bot 3 qadam so‘raydi: telefon (tugma bilan), ism va manzil (joylashuv yoki matn). Ma’lumotlar buyurtmaga o‘zi tushadi. Qayta o‘zgartirish: /royxat.
+
+## Yangilanish xabari (har bir versiyada)
+
+Mijozlar sezadigan yangilik chiqarganda `lib/changelog.js` faylining boshiga yangi versiya yozuvini qo‘shing (raqam, sana, uz/ru ro‘yxat) va deploy qiling. Shundan keyin tizim har bir mijozga bitta chiroyli xabar yuboradi — partiyalab, takrorlamasdan, botni to‘xtatganlarsiz. Holati va qo‘lda yuborish: Qassob paneli → Boshqa → «Yangilanish xabarlari».

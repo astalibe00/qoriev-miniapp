@@ -12,7 +12,10 @@ const store = {
 const REDUCE = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const haptic = (type = 'light') => { try { if (!TG || !TG.HapticFeedback) return; if (['success', 'error', 'warning'].includes(type)) TG.HapticFeedback.notificationOccurred(type); else if (type === 'select') TG.HapticFeedback.selectionChanged(); else TG.HapticFeedback.impactOccurred(type); } catch (e) {} };
 
-const TABS = ['bosh', 'katalog', 'buyurtmalar', 'profil'];
+const TABS = ['bosh', 'katalog', 'savat', 'profil'];
+// dates spelled out by us: many Telegram webviews have no Uzbek locale data
+const MON = { uz: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'], ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'] };
+function dateT(d) { const x = new Date(new Date(d).getTime() + 5 * 3600e3); const ru = S.lang === 'ru'; return ru ? `${x.getUTCDate()} ${MON.ru[x.getUTCMonth()]}` : `${x.getUTCDate()}-${MON.uz[x.getUTCMonth()]}`; }
 const S = {
   ready: false, fatal: '', settings: null, products: [], user: null, orders: [], subs: [], isAdmin: false, payments: false, bot: '', doneCount: 0,
   lang: store.get('lang', 'uz'), screen: 'bosh', params: {}, stack: [],
@@ -176,11 +179,11 @@ function renderNav() {
   const n = $('#nav');
   const show = isTab(S.screen) && !S.sheet;
   n.classList.toggle('hide', !show);
-  const tabs = [['bosh', I.home, t('Bosh', 'Главная')], ['katalog', I.grid, t('Katalog', 'Каталог')], ['buyurtmalar', I.bag, t('Buyurtmalar', 'Заказы')], ['profil', I.user, t('Profil', 'Профиль')]];
-  const act = activeOrders().length;
+  const tabs = [['bosh', I.home, t('Bosh', 'Главная')], ['katalog', I.grid, t('Katalog', 'Каталог')], ['savat', I.bag, t('Savat', 'Корзина')], ['profil', I.user, t('Profil', 'Профиль')]];
+  const act = activeOrders().length, inCart = cartCount();
   n.innerHTML = tabs.map(([id, path, label]) => `<button data-a="tab" data-v="${id}" class="${S.screen === id ? 'on' : ''}" aria-label="${esc(label)}" ${S.screen === id ? 'aria-current="page"' : ''}>
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg><span>${esc(label)}</span>
-    ${id === 'buyurtmalar' && act ? `<i class="cnt">${act}</i>` : ''}</button>`).join('');
+    ${id === 'savat' && inCart ? `<i class="cnt">${inCart}</i>` : ''}${id === 'profil' && act ? `<i class="cnt dot" aria-label="${t('faol buyurtma', 'активный заказ')}"></i>` : ''}</button>`).join('');
 }
 
 // ---------------- swipe between sections ----------------
@@ -268,6 +271,7 @@ $('#pager').addEventListener('dragstart', (e) => e.preventDefault());
 
 // ---------------- helpers for screens ----------------
 function topbar(title, light = true, right = '') {
+  if (isTab(S.screen)) return `<div class="topbar a" style="--d:0s"><h1 class="h1" style="flex:1">${title}</h1>${right}</div>`;
   return `<div class="topbar a" style="--d:0s"><button class="back" data-a="back" aria-label="${t('Orqaga', 'Назад')}">${ic('back', 20, light ? '#1C1214' : '#FDF9F2', 2.4)}</button><h1 class="h1" style="flex:1">${title}</h1>${right}</div>`;
 }
 function phImg(id, label = '') {
@@ -339,6 +343,7 @@ const SCREENS = {
         <button class="who" data-a="contact"><b>${esc(sh.name)}</b><span class="status ${open ? 'on' : ''}"><i></i>${open ? t(`Ochiq · ${esc(s.hours.close)} gacha`, `Открыто до ${esc(s.hours.close)}`) : t(`Yopiq · ${esc(s.hours.open)} da ochiladi`, `Закрыто · откроется в ${esc(s.hours.open)}`)}</span></button>
         <button class="icon-btn" data-a="go" data-v="savat" aria-label="${t('Savat', 'Корзина')}">${ic('cart', 22, '#FDF9F2')}${cartCount() ? `<span class="cnt">${cartCount()}</span>` : ''}</button>
       </header>
+      ${regPrompt('.02s')}
       ${act ? `<button class="mini-order a" style="--d:.03s" data-a="order" data-v="${act.id}"><span class="mo-dot"></span><span style="flex:1;min-width:0"><b>#${act.id} · ${esc(statusWord(act))}</b></span>${ic('chev', 18, '#6E5C58')}</button>` : ''}
       <section class="board a" style="--d:.05s" aria-label="${t('Bugungi narxlar', 'Цены сегодня')}">
         <div class="board-top"><span>${t('Bugungi narx', 'Цена сегодня')}</span><span>${t('so‘m / kg', 'сум / кг')}</span></div>
@@ -409,7 +414,7 @@ const SCREENS = {
   savat() {
     const q = S.quote;
     const items = S.cart;
-    if (!items.length) return `<div class="scr light">${topbar(t('Savat', 'Корзина'))}<div class="empty">${ic('cart', 56, '#C9B8A6', 1.6)}<div class="t">${t('Savat bo‘sh', 'Корзина пуста')}</div><div class="s">${t('Katalogdan go‘sht tanlang yoki aytib buyurtma bering.', 'Выберите мясо в каталоге или закажите голосом.')}</div><button class="btn bordo" data-a="tab" data-v="katalog">${t('Katalogga', 'В каталог')}</button></div></div>`;
+    if (!items.length) return `<div class="scr light cartscr">${topbar(t('Savat', 'Корзина'))}<div class="empty">${ic('cart', 56, '#C9B8A6', 1.6)}<div class="t">${t('Savat bo‘sh', 'Корзина пуста')}</div><div class="s">${t('Katalogdan go‘sht tanlang yoki aytib buyurtma bering.', 'Выберите мясо в каталоге или закажите голосом.')}</div><button class="btn bordo" data-a="tab" data-v="katalog">${t('Katalogga', 'В каталог')}</button></div></div>`;
     const b = S.settings.bargain;
     const base = q ? q.base : null;
     const offers = base ? [0.98, 0.96, 0.93].map((k) => r1000(base * k)) : [];
@@ -435,7 +440,7 @@ const SCREENS = {
         <button class="btn ghost sm" data-a="subNew">${ic('repeat', 18)} ${t('Har hafta', 'Каждую неделю')}</button>
       </div>
     </div>
-      <div class="buybar light a" style="--d:.16s"><div class="sum"><b class="num" style="color:#1C1214">${q ? fmt(q.goods + q.extras) : '…'}</b><span style="color:#6E5C58">${t('go‘sht va xizmatlar', 'мясо и услуги')}</span></div>
+      <div class="buybar light over-nav a" style="--d:.16s"><div class="sum"><b class="num" style="color:#1C1214">${q ? fmt(q.goods + q.extras) : '…'}</b><span style="color:#6E5C58">${t('go‘sht va xizmatlar', 'мясо и услуги')}</span></div>
         <button class="btn red" data-a="checkout" ${q && q.lines.some((l) => l.out) ? 'disabled' : ''}>${t('Rasmiylashtirish', 'Оформить')} ${ic('arrow', 18, '#fff', 2.4)}</button></div>`;
   },
 
@@ -484,12 +489,12 @@ const SCREENS = {
 
   buyurtmalar() {
     const act = activeOrders(), past = S.orders.filter((o) => o.status !== 'active');
-    if (!S.orders.length) return `<div class="scr light"><h1 class="h1 a" style="--d:0s">${t('Buyurtmalarim', 'Мои заказы')}</h1><div class="empty">${logo(72)}<div class="t">${t('Hali buyurtma yo‘q', 'Заказов пока нет')}</div><div class="s">${t('Birinchi buyurtmangizni bering — har bir bosqichni shu yerda kuzatasiz.', 'Сделайте первый заказ — здесь будет видно каждый этап.')}</div><button class="btn bordo" data-a="tab" data-v="katalog">${t('Katalogga', 'В каталог')}</button></div>${needTelegram()}</div>`;
+    if (!S.orders.length) return `<div class="scr light">${topbar(t('Buyurtmalarim', 'Мои заказы'))}<div class="empty">${logo(72)}<div class="t">${t('Hali buyurtma yo‘q', 'Заказов пока нет')}</div><div class="s">${t('Birinchi buyurtmangizni bering — har bir bosqichni shu yerda kuzatasiz.', 'Сделайте первый заказ — здесь будет видно каждый этап.')}</div><button class="btn bordo" data-a="tab" data-v="katalog">${t('Katalogga', 'В каталог')}</button></div>${needTelegram()}</div>`;
     return `<div class="scr light">
-      <h1 class="h1 a" style="--d:0s">${t('Buyurtmalarim', 'Мои заказы')}</h1>
+      ${topbar(t('Buyurtmalarim', 'Мои заказы'))}
       ${act.map((o, i) => heroHtml(o, i, true)).join('')}
       ${past.length ? `<h2 class="h2 a" style="--d:.15s;margin-top:6px">${t('Oldingi buyurtmalar', 'Прошлые заказы')}</h2>
-        <div class="col a" style="--d:.18s">${past.map((o) => `<button class="ocard" data-a="order" data-v="${o.id}"><span style="flex:1;min-width:0"><b>#${o.id} · ${esc(o.items.map((i) => pname(P(i.pid)) || i.name_uz).join(', '))}</b><span style="color:${o.status === 'cancelled' ? '#8C1F2E' : '#6E5C58'}">${new Date(o.created_at).toLocaleDateString(S.lang === 'ru' ? 'ru-RU' : 'uz-UZ')} · ${o.status === 'cancelled' ? t('bekor qilingan', 'отменён') : fmt(o.final_total || o.total) + t(' so‘m', ' сум')}${o.rating ? ' · ' + '★'.repeat(o.rating) : ''}</span></span><span class="pill" data-a="repeat" data-v="${o.id}">${t('Takrorlash', 'Повторить')}</span></button>`).join('')}</div>` : ''}
+        <div class="col a" style="--d:.18s">${past.map((o) => `<button class="ocard" data-a="order" data-v="${o.id}"><span style="flex:1;min-width:0"><b>#${o.id} · ${esc(o.items.map((i) => pname(P(i.pid)) || i.name_uz).join(', '))}</b><span style="color:${o.status === 'cancelled' ? '#8C1F2E' : '#6E5C58'}">${dateT(o.created_at)} · ${o.status === 'cancelled' ? t('bekor qilingan', 'отменён') : fmt(o.final_total || o.total) + t(' so‘m', ' сум')}${o.rating ? ' · ' + '★'.repeat(o.rating) : ''}</span></span><span class="pill" data-a="repeat" data-v="${o.id}">${t('Takrorlash', 'Повторить')}</span></button>`).join('')}</div>` : ''}
     </div>`;
   },
 
@@ -576,6 +581,8 @@ const SCREENS = {
     const days = weekdays();
     return `<div class="scr light">
       <div class="prof a" style="--d:0s"><span class="av">${esc((u.name || 'Q').slice(0, 1).toUpperCase())}</span><div><h1 class="h1" style="font-size:24px">${esc(u.name || t('Mehmon', 'Гость'))}</h1><div class="serif" style="color:#7A5A2E">${u.phone ? esc(u.phone) : t('raqam ulanmagan', 'номер не привязан')}</div></div></div>
+      ${regPrompt('.02s')}
+      ${myOrders()}
       ${!u.phone && TG ? `<button class="btn dark w a" style="--d:.03s" data-a="reqPhone">${ic('phone', 18, '#fff')} ${t('Telegram raqamini ulash', 'Привязать номер Telegram')}</button>` : ''}
       ${L.enabled ? `<div class="loyal a" style="--d:.06s"><div class="between"><span class="sub" style="font-weight:700;color:#BCA9A5">${t('Sodiqlik', 'Лояльность')}</span><span class="num" style="font-weight:800">${kgT(have)} / ${every} kg</span></div>
         <div class="meter"><span style="width:${Math.min(100, (have / every) * 100).toFixed(1)}%"></span></div>
@@ -594,7 +601,7 @@ const SCREENS = {
         <button data-a="toy"><span class="l">${t('To‘y va osh kalkulyatori', 'Калькулятор на той')}</span>${ic('chev', 16, '#6E5C58')}</button>
         <button data-a="legal" data-v="offer"><span class="l">${t('Ommaviy oferta', 'Публичная оферта')}</span>${ic('chev', 16, '#6E5C58')}</button>
         <button data-a="legal" data-v="privacy"><span class="l">${t('Maxfiylik siyosati', 'Политика конфиденциальности')}</span>${ic('chev', 16, '#6E5C58')}</button>
-        ${S.isAdmin ? `<a href="/admin.html"><span class="l" style="color:var(--bordo);font-weight:800">${t('Qassob paneli', 'Панель мясника')}</span>${ic('chev', 16, '#63121E')}</a>` : ''}
+
       </div>
       ${needTelegram()}
     </div>`;
@@ -1099,6 +1106,7 @@ const A = {
   voiceStop: () => { if (rec && rec.finish) rec.finish(); else voiceFail('no-speech'); },
   voiceSend: () => { const txt = String(S.voice.text || '').trim(); if (txt.length < 2) return toast(t('Buyurtmani yozing', 'Напишите заказ')); stopVoice(true); S.voice.text = ''; voiceParse(txt, true); },
   voiceApply: () => { const r = S.voice.result; if (!r || !r.items.length) return; addToCart(r.items); if (r.mode) S.co.mode = r.mode; S.voice = { state: '', live: '', err: '', text: '', result: null }; S.sheet = null; renderOverlay(); navigate('savat'); },
+  register: () => { const url = `https://t.me/${S.bot}?start=reg`; try { if (TG && TG.openTelegramLink) { TG.openTelegramLink(url); setTimeout(() => { try { TG.close(); } catch (e) {} }, 300); } else window.open(url, '_blank'); } catch (e) { window.open(url, '_blank'); } },
   shareN: (el) => { const x = S.share || {}; S.shareN = Math.max(1, Math.min(Math.min(3, x.left || 1), (S.shareN || 1) + Number(el.dataset.v))); update(); },
   shareBook: async () => {
     if (!S.user) return toast(t('Ilovani Telegram orqali oching', 'Откройте через Telegram'));
@@ -1225,7 +1233,8 @@ async function boot() {
     const b = await api('boot', {}, { silent: true });
     Object.assign(S, { settings: b.settings, products: b.products, payments: b.payments, bot: b.bot || '' });
     if (b.user) {
-      S.user = b.user; S.orders = b.orders || []; S.subs = b.subs || []; S.isAdmin = !!b.isAdmin; S.doneCount = b.doneCount || 0; S.share = b.share || { enabled: false };
+      S.user = b.user; S.orders = b.orders || [];
+      if (!S.co.addr && S.user && (S.user.addresses || [])[0]) S.co.addr = S.user.addresses[0]; S.subs = b.subs || []; S.isAdmin = !!b.isAdmin; S.doneCount = b.doneCount || 0; S.share = b.share || { enabled: false };
       if (!store.get('lang', null)) S.lang = b.user.lang || 'uz';
     }
     S.ready = true;
@@ -1260,3 +1269,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ac
 boot();
 
 async function refreshShare() { try { S.share = await api('shareGet', {}, { silent: true }); update(); } catch (e) {} }
+
+// Orders now live in the profile: what is in progress first, then the last finished ones.
+function myOrders() {
+  const act = activeOrders(), past = S.orders.filter((o) => o.status !== 'active').slice(0, 3);
+  if (!S.orders.length) return '';
+  const row = (o) => `<button class="ocard" data-a="order" data-v="${o.id}"><span style="flex:1;min-width:0"><b>#${o.id} · ${esc(o.items.filter((i) => !i.gift).map((i) => pname(P(i.pid)) || i.name_uz).join(', '))}</b><span style="color:${o.status === 'cancelled' ? '#8C1F2E' : o.status === 'active' ? 'var(--red)' : '#6E5C58'}">${esc(statusWord(o))} · ${fmt(o.final_total || o.total)} ${t('so‘m', 'сум')}</span></span>${ic('chev', 16, '#6E5C58')}</button>`;
+  return `<div class="a" style="--d:.04s"><div class="between" style="margin-bottom:10px"><h2 class="h2">${t('Buyurtmalarim', 'Мои заказы')}</h2><button class="link" data-a="go" data-v="buyurtmalar">${t('Hammasi', 'Все')} (${S.orders.length})</button></div>
+    <div class="col">${act.map(row).join('')}${past.map(row).join('')}</div></div>`;
+}
+
+// Customers who have not finished registration in the bot are invited there (one tap opens the bot).
+function regPrompt(d) {
+  if (!S.user || S.user.registered || !S.bot) return '';
+  return `<div class="reg a" style="--d:${d}"><b>${t('Ro‘yxatdan o‘ting', 'Зарегистрируйтесь')}</b><span>${t('Botda raqam, ism va manzilni yuboring — keyingi buyurtmalarda hammasi o‘zi to‘ldiriladi.', 'Отправьте боту номер, имя и адрес — в следующих заказах всё подставится само.')}</span>
+    <button class="btn red sm" data-a="register">${t('Botda ro‘yxatdan o‘tish', 'Регистрация в боте')}</button></div>`;
+}

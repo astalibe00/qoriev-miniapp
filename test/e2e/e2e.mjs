@@ -84,16 +84,33 @@ r = await call(U1, 'orders'); ok(r.data.find((x) => x.id === o2.id).paid === tru
 
 console.log('bot');
 ok((await bot({ update_id: 9 }, 'bad')) === 401, 'bad webhook secret rejected');
-await bot({ update_id: 10, message: { message_id: 7, chat: { id: 3000, type: 'private' }, from: U3, text: '/start ref2000' } });
-L = await log(); const st = L.filter((x) => x.method === 'sendMessage' && x.body.chat_id === 3000).pop();
-ok(st && st.body.reply_markup.inline_keyboard[0][0].web_app.url === B, 'start shows web app button');
-await bot({ update_id: 11, message: { message_id: 8, chat: { id: 3000, type: 'private' }, from: U3, text: "2 kilo son yog'siz, 1 kilo suyak arralab" } });
-L = await log(); const to = L.filter((x) => x.method === 'sendMessage' && x.body.chat_id === 3000).pop();
-ok(to.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart=son-2-kubik-f.suyak-1-butun--s') || to.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart='), 'text order → cart link', to.body.reply_markup.inline_keyboard[0][0].web_app.url);
-await bot({ update_id: 12, message: { message_id: 9, chat: { id: 3000, type: 'private' }, from: U3, text: '/admin' } });
-L = await log(); ok(L.filter((x) => x.body.chat_id === 3000).pop().body.text.includes('faqat qassob'), '/admin denied to customer');
-await bot({ update_id: 13, message: { message_id: 10, chat: { id: 3000, type: 'private' }, from: U3, contact: { user_id: 3000, phone_number: '998935554433' } } });
-r = await call(U3, 'boot'); ok(r.data.user.phone === '998935554433' && r.data.user.ref_by === 2000, 'contact saved, ref from /start', r.data.user);
+const msg = (id, extra) => bot({ update_id: 100 + id, message: { message_id: 100 + id, chat: { id: 3000, type: 'private' }, from: U3, ...extra } });
+const last3 = async () => (await log()).filter((x) => x.method === 'sendMessage' && x.body.chat_id === 3000).pop();
+await msg(1, { text: '/start ref2000' });
+let m3 = await last3(); ok(m3.body.reply_markup.keyboard && m3.body.reply_markup.keyboard[0][0].request_contact, 'new user: registration asks for phone with a button', m3.body);
+await msg(2, { text: "2 kilo son yog'siz, 1 kilo suyak arralab" });
+m3 = await last3(); ok(m3.body.reply_markup.keyboard && m3.body.reply_markup.keyboard[0][0].request_contact, 'order text before registration: phone asked again');
+await msg(3, { contact: { user_id: 9999, phone_number: '998901111111' } });
+m3 = await last3(); ok(/o‘zingizning/.test(m3.body.text), 'someone else’s contact refused');
+await msg(4, { contact: { user_id: 3000, phone_number: '998935554433' } });
+m3 = await last3(); ok(/2-qadam/.test(m3.body.text) && m3.body.reply_markup.keyboard[0][0].text, 'phone saved, name asked (Telegram name offered)', m3.body);
+await msg(5, { text: 'D' });
+m3 = await last3(); ok(/2–40/.test(m3.body.text), 'too short name refused');
+await msg(6, { text: 'Dilshod aka' });
+m3 = await last3(); ok(/3-qadam/.test(m3.body.text) && m3.body.reply_markup.keyboard[0][0].request_location, 'address asked with location button');
+await msg(7, { location: { latitude: 41.3, longitude: 69.25 } });
+m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url === B && /Dilshod aka/.test(m3.body.text), 'registration finished with shop button', m3.body);
+r = await call(U3, 'boot'); ok(r.data.user.registered && r.data.user.phone === '+998935554433' && r.data.user.name === 'Dilshod aka' && r.data.user.addresses[0].lat === 41.3 && r.data.user.ref_by === 2000, 'phone, name, address and referral stored', r.data.user);
+await msg(8, { text: '/start' });
+m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url === B, 'registered: /start shows web app button');
+await msg(9, { text: "2 kilo son yog'siz, 1 kilo suyak arralab" });
+m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart='), 'text order → cart link');
+await msg(10, { text: '/admin' });
+m3 = await last3(); ok(m3.body.text.includes('faqat qassob'), '/admin denied to customer');
+await msg(11, { text: '/royxat' });
+m3 = await last3(); ok(m3.body.reply_markup.keyboard[0][0].request_contact, '/royxat starts re-registration');
+await msg(12, { text: '+998 93 555 44 33' }); await msg(13, { text: 'Dilshod aka' }); await msg(14, { text: 'Chilonzor 9-kvartal, 12-uy' });
+r = await call(U3, 'boot'); ok(r.data.user.addresses[0].text === 'Chilonzor 9-kvartal, 12-uy' && r.data.user.phone === '+998935554433', 'typed phone and address accepted', r.data.user);
 
 console.log('group order');
 r = await call(U1, 'groupCreate', { items: [{ pid: 'son', kg: 3, cut: 'kubik' }] }); ok(r.ok && r.data.code && r.data.isOwner, 'group created');
@@ -268,5 +285,24 @@ r = await call(ADM, 'admin.boot'); ok(r.data.checklist.length === 8 && r.data.ch
 await call(ADM, 'admin.product', { product: { ...r.data.products.find((p) => p.id === 'son'), cost_price: 80000 } });
 r = await call(ADM, 'admin.stats'); ok(r.data.costSet === true && r.data.days[0].profit !== null, 'profit shown once cost price is set', r.data.days[0]);
 r = await call(U1, 'parse', { text: 'икки кило сон ёғсиз, ярим кило суяк' }); ok(r.data.items[0].pid === 'son' && r.data.items[0].kg === 2 && r.data.items[0].nofat && r.data.items[1].kg === 0.5, 'voice understands Uzbek Cyrillic', r.data.items);
+
+console.log('crm and announcements');
+r = await call(U3, 'admin.customers', {}); ok(r.status === 403, 'customers list closed to customers');
+r = await call(ADM, 'admin.customers', { q: '935554433' }); ok(r.ok && r.data.list.length === 1 && r.data.list[0].id === 3000 && r.data.list[0].registered, 'find customer by phone digits', r.data);
+r = await call(ADM, 'admin.customers', { q: 'Dilshod aka' }); ok(r.data.list.some((u) => u.id === 3000), 'find customer by name');
+r = await call(ADM, 'admin.customers', { filter: 'unreg' }); ok(r.data.list.length > 0 && r.data.list.every((u) => !u.registered) && r.data.total >= r.data.list.length, 'filter: not registered');
+r = await call(ADM, 'admin.customer', { id: 2000 }); ok(r.ok && r.data.user.id === 2000 && r.data.orders.length > 0 && r.data.orders.every((o) => o.user_id === 2000), 'customer card with order history');
+r = await call(ADM, 'admin.messageUser', { userId: 2000, text: 'Salom! Bugun yangi go‘sht.' }); L = await log();
+ok(r.ok && L.filter((x) => x.method === 'sendMessage').pop().body.text.includes('Bugun yangi go‘sht'), 'butcher writes to a customer');
+r = await call(ADM, 'admin.announce'); const ann0 = r.data;
+ok(ann0.latest.version && ann0.audience > 3 && /Nimalar yangi/.test(ann0.preview), 'release note ready', { v: ann0.latest.version, aud: ann0.audience });
+await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } }); // a settings save must not reset the progress
+r = await call(ADM, 'admin.announce', { send: true }); ok(r.ok && r.data.done && r.data.sent >= 3, 'announcement sent to everyone', r.data);
+L = await log(); const got = L.filter((x) => x.method === 'sendMessage' && /Nimalar yangi|Что нового/.test(x.body.text || ''));
+const per = {}; got.forEach((x) => { per[x.body.chat_id] = (per[x.body.chat_id] || 0) + 1; });
+ok(Object.values(per).every((n) => n === 1) && got.every((x) => x.body.parse_mode === 'HTML' && x.body.reply_markup.inline_keyboard[0][0].web_app), 'each customer gets it once, styled, with a button', per);
+r = await call(ADM, 'admin.announce', { send: true }); ok(r.data.done && r.data.sent === Object.keys(per).length, 'second send does nothing');
+await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } });
+r = await call(ADM, 'admin.announce'); ok(r.data.done, 'progress survives a settings save');
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
