@@ -391,3 +391,19 @@ textarea.input { height: 90px; padding: 12px 14px; resize: none; }
 @media (max-width: 350px) { .board-row .lcd { font-size: 23px; } .board-row .bn { font-size: 16px; } .voice-btn .hint { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mini-order .mo-dot::after { animation: none; } }
 @media (max-width: 360px) { #nav { left: 10px; right: 10px; padding: 0 6px; } #nav button { width: 46px; } #nav button.on { width: 116px; } }
+
+/* ---------- repeat last order, Hayit shares, loyalty meter ---------- */
+.again { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; background: var(--surface); border-radius: 18px; color: var(--cream); text-align: left; }
+.again > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.again b { font-size: 15px; }
+.again span span { font-size: 13px; color: var(--muted-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hayit { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 20px; background: linear-gradient(135deg, var(--bordo), #3A0B12); color: var(--cream); text-align: left; min-height: 44px; }
+.hayit .hd { font-size: 16px; font-weight: 800; }
+.hayit b { font-size: 14px; color: var(--gold); }
+.dots7 { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+.dots7 i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(217,152,78,.7); }
+.dots7 i.on { background: var(--gold); border-color: var(--gold); }
+.dots7.big { padding: 6px 4px 12px; gap: 8px; }
+.dots7.big i { width: 26px; height: 26px; }
+.meter { height: 10px; border-radius: 6px; background: rgba(255,255,255,.12); margin-top: 10px; overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--gold); border-radius: 6px; transition: width .4s var(--ease-out); }

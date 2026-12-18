@@ -1,11 +1,13 @@
 import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut } from '../lib/db.js';
 import { tg, tgSafe, isAdmin, appUrl, webhookSecret, safeEqual, webAppButton, ADMIN_IDS } from '../lib/tg.js';
-import { setStage, weigh, cancel, splitTotal, UserError } from '../lib/orders.js';
+import { setStage, weigh, cancel, splitTotal, createOrder, UserError } from '../lib/orders.js';
+import { preCheckout, paid } from '../lib/payments.js';
 import { parseOrderText, encodeCart, CUTS, localNow } from '../lib/logic.js';
 import { adminText, adminKeyboard, notifyAdminsText, fmt } from '../lib/notify.js';
 
 export const config = { maxDuration: 30 };
 
+const real = (v) => v && !/^\s*\[.*\]\s*$/.test(String(v));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
 async function reply(chatId, text, extra = {}) {
@@ -39,8 +41,8 @@ async function onMessage(m, base) {
     else if (/^o_\d+$/.test(param)) url = base + '/?o=' + param.slice(2);
     const s = await getSettings();
     return reply(chatId, ru
-      ? `Ассалому алейкум! Это <b>${esc(s.shop.name)}</b> — говядина с рынка ${esc(s.shop.bazaar)}.\n\nТоргуйтесь как на базаре, выбирайте нарезку, а мы доставим.\n\nМожно просто написать: <i>«2 кг окорока без жира»</i>.`
-      : `Assalomu alaykum! Bu <b>${esc(s.shop.name)}</b> — ${esc(s.shop.bazaar)} bozoridan mol go‘shti.\n\nBozordagidek savdolashing, xohlaganingizdek kestiring, biz yetkazamiz.\n\nShunchaki yozing ham bo‘ladi: <i>«2 kilo son, yog‘siz»</i>.`, { reply_markup: openKb(url, label) });
+      ? `Ассалому алейкум! Это <b>${esc(s.shop.name)}</b> — говядина${real(s.shop.bazaar) ? ' с рынка ' + esc(s.shop.bazaar) : ' с рынка'}.\n\nТоргуйтесь как на базаре, выбирайте нарезку, а мы доставим.\n\nМожно просто написать: <i>«2 кг окорока без жира»</i>.`
+      : `Assalomu alaykum! Bu <b>${esc(s.shop.name)}</b> — ${real(s.shop.bazaar) ? esc(s.shop.bazaar) + ' bozoridan' : 'bozordan'} mol go‘shti.\n\nBozordagidek savdolashing, xohlaganingizdek kestiring, biz yetkazamiz.\n\nShunchaki yozing ham bo‘ladi: <i>«2 kilo son, yog‘siz»</i>.`, { reply_markup: openKb(url, label) });
   }
   if (text === '/id') return reply(chatId, `Sizning Telegram ID: <code>${from.id}</code>\nQassob bo‘lsangiz, shu raqamni Vercel’dagi ADMIN_IDS ga yozing.`);
   if (text === '/help') return reply(chatId, ru
@@ -105,6 +107,7 @@ async function onCallback(q, base) {
   const from = q.from || {};
   const data = String(q.data || '');
   if (data === 'noop') return tgSafe('answerCallbackQuery', { callback_query_id: q.id });
+  if (data.startsWith('sb:')) return subscriptionOrder(q, base);
   if (!isAdmin(from.id)) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: 'Faqat qassob uchun' });
   try {
     let o;
@@ -120,39 +123,23 @@ async function onCallback(q, base) {
   }
 }
 
-async function onPreCheckout(q) {
-  const m = /^order:(\d+):(\d+)$/.exec(q.invoice_payload || '');
-  let ok = false, error = 'Buyurtma topilmadi';
-  if (m) {
-    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(m[1])}`;
-    const o = rows[0];
-    if (o && !o.paid && o.status === 'active' && !o.confirm_needed && Number(o.stage) >= 2 && Number(o.user_id) === q.from.id && q.currency === 'UZS'
-      && Number(o.final_total || o.total) === Number(m[2]) && q.total_amount === Number(m[2]) * 100) ok = true;
-    else if (o && o.paid) error = 'Buyurtma allaqachon to‘langan';
-    else if (o) error = 'Summa o‘zgargan, ilovadan qayta to‘lang';
+// Subscription reminder → one tap creates the order with the customer's last way of getting meat.
+async function subscriptionOrder(q, base) {
+  const m = /^sb:(\d+)$/.exec(String(q.data || ''));
+  const sub = (await sql`SELECT * FROM qv_subscriptions WHERE id = ${Number(m[1])} AND user_id = ${q.from.id} AND active`)[0];
+  if (!sub) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: 'Doimiy buyurtma topilmadi', show_alert: true });
+  const user = await getUser(q.from.id);
+  if (!user || user.blocked) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: 'Kirish cheklangan', show_alert: true });
+  const last = (await sql`SELECT mode, address FROM qv_orders WHERE user_id = ${user.id} ORDER BY id DESC LIMIT 1`)[0];
+  const address = last && last.mode === 'yetkazish' && last.address && last.address.lat != null ? last.address : null;
+  const ru = user.lang === 'ru';
+  try {
+    const o = await createOrder(user, { items: sub.items, mode: address ? 'yetkazish' : 'olib', address, pay: 'naqd', phone: user.phone, appUrl: base });
+    if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[webAppButton(ru ? `📦 Заказ #${o.id}` : `📦 Buyurtma #${o.id}`, `${base}/?o=${o.id}`)]] } });
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: ru ? `Заказ #${o.id} принят` : `#${o.id} buyurtma qabul qilindi`, show_alert: true });
+  } catch (e) {
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: (e instanceof UserError ? e.message : 'Xatolik') + (ru ? '. Откройте «Изменить».' : '. «O‘zgartirish» orqali oching.'), show_alert: true });
   }
-  return tg('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: error });
-}
-
-// Telegram sends this only after our pre-checkout said yes. Still: record exactly what was charged,
-// keep the charge ids for refunds, and never mark the same order paid twice.
-async function onPaid(m) {
-  const p = m.successful_payment;
-  const mm = /^order:(\d+):(\d+)$/.exec(p.invoice_payload || '');
-  if (!mm) return;
-  const amount = Math.round(Number(p.total_amount) / 100);
-  const rows = await sql`UPDATE qv_orders SET paid = true, paid_amount = ${amount}, paid_at = now(),
-      pay_charge_id = ${String(p.telegram_payment_charge_id || '').slice(0, 200)}, provider_charge_id = ${String(p.provider_payment_charge_id || '').slice(0, 200)}
-    WHERE id = ${Number(mm[1])} AND user_id = ${m.from.id} AND NOT paid RETURNING *`;
-  if (!rows[0]) {
-    await notifyAdminsText(`⚠️ Kutilmagan to‘lov: ${esc(p.invoice_payload)}, ${fmt(amount)} so‘m, mijoz ${m.from.id}. Click/Payme kabinetida tekshiring.`);
-    return;
-  }
-  const o = rows[0];
-  const due = Number(o.final_total || o.total);
-  const off = p.currency !== 'UZS' || amount !== due;
-  await notifyAdminsText(`💳 #${o.id} karta orqali to‘landi: ${fmt(amount)} so‘m${off ? `\n⚠️ Summa buyurtmadan farq qiladi (${fmt(due)} so‘m) — tekshiring.` : ''}`);
-  await reply(m.chat.id, `✅ To‘lov qabul qilindi. Rahmat!`);
 }
 
 export default async function handler(req, res) {
@@ -163,10 +150,10 @@ export default async function handler(req, res) {
   try {
     if (!hasDb) return res.status(200).send('no db');
     await ensureDb();
-    if (u.message && u.message.successful_payment) await onPaid(u.message);
+    if (u.message && u.message.successful_payment) { const t = await paid(u.message); if (t) await reply(u.message.chat.id, t); }
     else if (u.message) await onMessage(u.message, base);
     else if (u.callback_query) await onCallback(u.callback_query, base);
-    else if (u.pre_checkout_query) await onPreCheckout(u.pre_checkout_query);
+    else if (u.pre_checkout_query) await preCheckout(u.pre_checkout_query);
     else if (u.my_chat_member && u.my_chat_member.new_chat_member && u.my_chat_member.chat.type === 'private') {
       const blocked = ['kicked', 'left'].includes(u.my_chat_member.new_chat_member.status);
       await sql`UPDATE qv_users SET bot_blocked = ${blocked} WHERE id = ${u.my_chat_member.chat.id}`;

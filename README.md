@@ -102,3 +102,24 @@ Tayyor. Mijozlar botni ochib, «Buyurtma» tugmasini bosadi.
 ## Xavfsizlik
 
 Himoya qoidalari va tuzatilgan teshiklar: [SECURITY.md](SECURITY.md).
+
+## Qassob uchun imkoniyatlar (qisqacha)
+
+- **Kunlik qoldiq:** Mahsulotlar → «Bugun rastada, kg». Buyurtmalar kg’ni band qiladi, tugasa ilovada «Tugadi» chiqadi.
+- **Kelmadi / bloklash:** buyurtma kartasida «🚷 Kelmadi». Sozlamalardagi sondan ko‘p kelmagan mijoz avtomatik bloklanadi; «Bloklanganlar» ro‘yxatidan qaytariladi.
+- **Unutilgan buyurtmalar** (qabul qilinmagan, zaklad to‘lanmagan) belgilangan soatdan keyin o‘zi yopiladi.
+- **To‘y zakladi:** oldindan sanaga berilgan katta buyurtmaga foizli oldindan to‘lov (karta to‘lovi ulangan bo‘lsa).
+- **Hayit hissasi:** buqani bir necha kishi bo‘lishib band qiladi va to‘laydi.
+- **Sodiqlik:** har N kg go‘shtga keyingi buyurtmaga sovg‘a suyak.
+- **Chek:** «🖨 Chek» — 58 mm termoprinter yoki oddiy printer.
+- **Foyda:** mahsulotga tannarx kiritsangiz, Hisobotda foyda ko‘rinadi.
+- **Zaxira:** har yakshanba barcha ma’lumotlar Telegram’ingizga fayl bo‘lib keladi.
+
+## Testlar
+
+```
+npm test          # narx, ovoz va qoidalar
+npm run test:e2e  # butun ilova: xotiradagi baza va soxta Telegram bilan
+```
+
+GitHub’da har push’da ikkalasi avtomatik ishlaydi (`.github/workflows/test.yml`).

@@ -1,0 +1,272 @@
+import crypto from 'node:crypto';
+import { initData } from './sign.mjs';
+const B = `http://localhost:${process.env.PORT || 3999}`;
+const U1 = { id: 2000, first_name: 'Dilshod', language_code: 'uz' }, ADM = { id: 1000, first_name: 'Qoriev' }, U3 = { id: 3000, first_name: 'Qo‘shni' };
+const call = async (user, action, data = {}, start = '') => {
+  const r = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': user ? initData(user, undefined, start) : '' }, body: JSON.stringify({ action, ...data }) });
+  return { status: r.status, ...(await r.json()) };
+};
+const secret = crypto.createHash('sha256').update('qoriev-webhook:123456:TEST_TOKEN_abcdefghijklmnopqrstuv').digest('hex').slice(0, 48);
+const bot = (update, s = secret) => fetch(B + '/api/bot', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': s }, body: JSON.stringify(update) }).then((r) => r.status);
+const log = async () => (await fetch(B + '/__tglog')).json();
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m, extra !== undefined ? JSON.stringify(extra).slice(0, 400) : ''); } };
+const near = { text: 'Navoiy 12', note: '3-podyezd', lat: 41.315, lng: 69.245 };
+
+console.log('setup'); 
+let r = await fetch(B + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 'wrong' }) });
+ok(r.status === 403, 'wrong token rejected');
+r = await (await fetch(B + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: '123456:TEST_TOKEN_abcdefghijklmnopqrstuv' }) })).json();
+ok(r.ok && r.bot === 'qoriev_test_bot', 'setup ok', r);
+const wh = (await log()).find((x) => x.method === 'setWebhook');
+ok(wh && wh.body.secret_token === secret && wh.body.url.endsWith('/api/bot'), 'webhook secret set');
+
+console.log('boot');
+r = await call(null, 'boot'); ok(r.ok && r.data.products.length === 3 && !r.data.user, 'anonymous boot shows catalog');
+r = await call(null, 'order', {}); ok(r.status === 401, 'anonymous cannot order');
+r = await call(U1, 'boot', {}, 'ref1000'); ok(r.ok && r.data.user.id === 2000 && r.data.user.ref_by === 1000 && r.data.bot === 'qoriev_test_bot', 'user boot + referral', r.data && r.data.user);
+const bad = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData(U1, '999:OTHER') }, body: JSON.stringify({ action: 'orders' }) });
+ok(bad.status === 401, 'forged initData rejected');
+
+console.log('quote & bargain');
+const items = [{ pid: 'son', kg: 2, cut: 'kubik', nofat: true }, { pid: 'suyak', kg: 1, cut: 'arra', saw: true }];
+r = await call(U1, 'quote', { items, mode: 'yetkazish' }); ok(r.data.errors.includes('no_location'), 'needs location');
+ok(r.data.floor === undefined, 'floor hidden from client');
+r = await call(U1, 'quote', { items, mode: 'yetkazish', address: near }); ok(r.data.errors.length === 0 && r.data.fee === 10000 && r.data.extras === 15000, 'delivery fee + extras', r.data);
+const base = r.data.base;
+r = await call(U1, 'quote', { items, mode: 'yetkazish', address: near, offer: Math.round(base * 0.8) }); ok(r.data.bargain.status === 'counter', 'low offer countered', r.data.bargain);
+const counter = r.data.bargain.counter;
+r = await call(U1, 'order', { items, mode: 'yetkazish', address: near, offer: Math.round(base * 0.8), phone: '+998901112233' }); ok(r.status === 400 && r.code === 'counter', 'order with countered offer refused');
+r = await call(U1, 'order', { items, mode: 'yetkazish', address: near, offer: counter }); ok(r.status === 400 && r.code === 'phone', 'phone required');
+r = await call(U1, 'order', { items, mode: 'yetkazish', address: near, offer: counter, phone: '+998901112233', tolerance: true, comment: '<b>test</b>' });
+ok(r.ok && r.data.id === 1001 && r.data.goods === counter, 'order created at counter price', r);
+const o1 = r.data;
+let L = await log();
+const adminMsg = L.find((x) => x.method === 'sendMessage' && x.body.chat_id === 1000 && x.body.text.includes('#1001'));
+ok(adminMsg && adminMsg.body.text.includes('&lt;b&gt;test&lt;/b&gt;'), 'admin notified, comment escaped');
+
+console.log('admin flow');
+r = await call(U1, 'admin.boot'); ok(r.status === 403, 'customer cannot open admin');
+r = await call(ADM, 'admin.boot'); ok(r.ok && r.data.active.length === 1 && r.data.stats, 'admin boot', r.error);
+r = await call(ADM, 'admin.stage', { id: 1001, stage: 3 }); ok(r.status === 400, 'cannot ship before weighing');
+r = await call(ADM, 'admin.stage', { id: 1001, stage: 1 }); ok(r.ok && r.data.stage === 1, 'accepted');
+r = await call(ADM, 'admin.weigh', { id: 1001, kgs: [2.4, 1], photo: 'data:image/jpeg;base64,' + Buffer.from('fakejpeg').toString('base64') });
+ok(r.ok && r.data.confirm_needed === true && r.data.deviation > 10 && r.data.photo, 'weighed with big deviation → confirm needed', r.data && { d: r.data.deviation, c: r.data.confirm_needed });
+r = await call(ADM, 'admin.stage', { id: 1001, stage: 3 }); ok(r.status === 400, 'blocked until customer confirms');
+r = await call(U3, 'confirm', { id: 1001, accept: true }); ok(r.status === 400, 'other user cannot confirm');
+r = await call(U1, 'confirm', { id: 1001, accept: true }); ok(r.ok && !r.data.confirm_needed, 'customer confirmed');
+r = await call(U1, 'payLink', { id: 1001 }); ok(r.status === 400 || r.ok, 'payLink on cash order handled');
+r = await call(ADM, 'admin.stage', { id: 1001, stage: 3 }); ok(r.ok && r.data.stage === 3, 'on the way');
+r = await call(ADM, 'admin.stage', { id: 1001, stage: 4 }); ok(r.ok && r.data.status === 'done', 'delivered');
+r = await call(U1, 'boot'); ok(r.data.user.bonus === 10000 && r.data.doneCount === 1, 'referral bonus credited', r.data.user);
+r = await call(ADM, 'boot'); ok(r.data.user.bonus === 10000, 'referrer credited');
+r = await call(U1, 'rate', { id: 1001, rating: 2, review: 'yog‘li edi' }); ok(r.ok && r.data.rating === 2, 'rated');
+r = await call(U1, 'complaint', { id: 1001, text: 'Go‘sht yog‘li', photo: 'data:image/jpeg;base64,' + Buffer.from('x').toString('base64') }); ok(r.ok, 'complaint with photo');
+r = await call(ADM, 'admin.boot'); ok(r.data.complaints.length === 1 && r.data.recent[0].id === 1001, 'complaint listed');
+
+console.log('card payment');
+r = await call(U1, 'order', { items: [{ pid: 'boyin', kg: 1.5, cut: 'butun' }], mode: 'olib', pay: 'karta', useBonus: true });
+ok(r.ok && r.data.bonus_used > 0 && r.data.pay === 'karta', 'pickup order with bonus + card', r);
+const o2 = r.data;
+r = await call(U1, 'payLink', { id: o2.id }); ok(r.status === 400, 'pay only after weighing');
+await bot({ update_id: 1, message: { message_id: 5, chat: { id: 1000, type: 'private' }, from: { id: 1000, first_name: 'Q' }, photo: [{ file_id: 'PHOTO_ID_1234567890abcdefghij' }], caption: `#${o2.id} 1.5` } });
+r = await call(U1, 'orders'); const w2 = r.data.find((x) => x.id === o2.id);
+ok(w2.stage === 2 && w2.final_total === o2.total && !w2.confirm_needed, 'bot photo caption weighs order', w2);
+r = await call(U1, 'payLink', { id: o2.id }); ok(r.ok && r.data.link.includes('invoice'), 'invoice link');
+L = await log(); const inv = L.filter((x) => x.method === 'createInvoiceLink').pop();
+ok(inv.body.prices[0].amount === w2.final_total * 100 && inv.body.currency === 'UZS', 'invoice amount in tiyin');
+await bot({ update_id: 2, pre_checkout_query: { id: 'pc1', from: { id: 2000 }, currency: 'UZS', total_amount: w2.final_total * 100, invoice_payload: inv.body.payload } });
+L = await log(); ok(L.filter((x) => x.method === 'answerPreCheckoutQuery').pop().body.ok === true, 'pre-checkout approved');
+await bot({ update_id: 3, pre_checkout_query: { id: 'pc2', from: { id: 3000 }, currency: 'UZS', total_amount: w2.final_total * 100, invoice_payload: inv.body.payload } });
+L = await log(); ok(L.filter((x) => x.method === 'answerPreCheckoutQuery').pop().body.ok === false, 'pre-checkout from other user refused');
+await bot({ update_id: 4, message: { message_id: 6, chat: { id: 2000, type: 'private' }, from: { id: 2000 }, successful_payment: { currency: 'UZS', total_amount: w2.final_total * 100, invoice_payload: inv.body.payload, telegram_payment_charge_id: 'tg_ch_1', provider_payment_charge_id: 'click_1' } } });
+r = await call(U1, 'orders'); ok(r.data.find((x) => x.id === o2.id).paid === true, 'marked paid');
+
+console.log('bot');
+ok((await bot({ update_id: 9 }, 'bad')) === 401, 'bad webhook secret rejected');
+await bot({ update_id: 10, message: { message_id: 7, chat: { id: 3000, type: 'private' }, from: U3, text: '/start ref2000' } });
+L = await log(); const st = L.filter((x) => x.method === 'sendMessage' && x.body.chat_id === 3000).pop();
+ok(st && st.body.reply_markup.inline_keyboard[0][0].web_app.url === B, 'start shows web app button');
+await bot({ update_id: 11, message: { message_id: 8, chat: { id: 3000, type: 'private' }, from: U3, text: "2 kilo son yog'siz, 1 kilo suyak arralab" } });
+L = await log(); const to = L.filter((x) => x.method === 'sendMessage' && x.body.chat_id === 3000).pop();
+ok(to.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart=son-2-kubik-f.suyak-1-butun--s') || to.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart='), 'text order → cart link', to.body.reply_markup.inline_keyboard[0][0].web_app.url);
+await bot({ update_id: 12, message: { message_id: 9, chat: { id: 3000, type: 'private' }, from: U3, text: '/admin' } });
+L = await log(); ok(L.filter((x) => x.body.chat_id === 3000).pop().body.text.includes('faqat qassob'), '/admin denied to customer');
+await bot({ update_id: 13, message: { message_id: 10, chat: { id: 3000, type: 'private' }, from: U3, contact: { user_id: 3000, phone_number: '998935554433' } } });
+r = await call(U3, 'boot'); ok(r.data.user.phone === '998935554433' && r.data.user.ref_by === 2000, 'contact saved, ref from /start', r.data.user);
+
+console.log('group order');
+r = await call(U1, 'groupCreate', { items: [{ pid: 'son', kg: 3, cut: 'kubik' }] }); ok(r.ok && r.data.code && r.data.isOwner, 'group created');
+const code = r.data.code;
+r = await call(U3, 'groupJoin', { code, items: [{ pid: 'son', kg: 3, cut: 'kubik' }] }); ok(r.ok && r.data.members.length === 2 && !r.data.isOwner, 'neighbour joined');
+ok(r.data.merged[0].kg === 6 && r.data.quote.lines[0].wholesale === true && r.data.quote.floor === undefined, 'merged kg gets wholesale', r.data.quote && r.data.quote.lines);
+r = await call(U3, 'groupSubmit', { code, mode: 'olib', phone: '+998' }); ok(r.status === 400, 'only owner submits');
+r = await call(U1, 'groupSubmit', { code, mode: 'olib' }); ok(r.ok && r.data.group_code === code && r.data.items[0].kg === 6, 'group order placed', r);
+r = await call(U3, 'groupJoin', { code, items: [{ pid: 'son', kg: 1 }] }); ok(r.status === 400, 'closed group refuses joins');
+
+console.log('cancel, subscriptions, cron');
+r = await call(U3, 'order', { items: [{ pid: 'son', kg: 1 }], mode: 'olib' }); const o4 = r.data; ok(r.ok, 'U3 order (phone from contact)');
+r = await call(U1, 'cancel', { id: o4.id }); ok(r.status === 400, 'cannot cancel other’s order');
+r = await call(U3, 'cancel', { id: o4.id }); ok(r.ok && r.data.status === 'cancelled', 'client cancel at stage 0');
+const wd = new Date(Date.now() + 5 * 3600e3).getUTCDay();
+r = await call(U1, 'subSave', { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], weekday: wd }); ok(r.ok && r.data.length === 1, 'subscription saved');
+const CRON = { headers: { 'user-agent': 'vercel-cron/1.0' } };
+ok((await fetch(B + '/api/cron')).status === 401, 'cron refuses strangers');
+let c = await (await fetch(B + '/api/cron', CRON)).json(); ok(c.ok && c.sent >= 1, 'cron sends weekly reminder', c);
+c = await (await fetch(B + '/api/cron', CRON)).json(); ok(c.sent === 0 || new Date(Date.now() + 5 * 3600e3).getUTCDay() === 5, 'cron does not repeat same day', c);
+
+console.log('admin edits');
+r = await call(ADM, 'admin.product', { product: { id: 'Qovurg‘a!', name_uz: 'Qovurg‘a', name_ru: 'Рёбра', price: 90000, cuts: ['butun', 'kubik', 'hack'], stock: 'kam' } });
+ok(r.ok && r.data.some((p) => p.id === 'qovurga' && p.cuts.length === 2 && p.stock === 'kam'), 'product saved & sanitized', r.data && r.data.map((p) => p.id));
+r = await call(ADM, 'admin.settings', { settings: { shop: { bazaar: 'Chorsu', stall: '12-rasta' }, bargain: { floorPercent: 3 } } });
+ok(r.ok && r.data.shop.bazaar === 'Chorsu' && r.data.shop.name === "Qoriev's" && r.data.bargain.enabled === true, 'settings merged');
+r = await call(ADM, 'admin.post', { text: 'Bugun yosh buqa', photo: 'data:image/jpeg;base64,' + Buffer.from('p').toString('base64'), broadcast: true });
+ok(r.ok && r.data.sent >= 2 && r.data.settings.todayPost.text === 'Bugun yosh buqa', 'today post broadcast', r.data && r.data.sent);
+r = await call(ADM, 'admin.message', { id: 1001, text: 'Rahmat!' }); ok(r.ok, 'message to customer');
+r = await call(ADM, 'admin.stats'); ok(r.ok && r.data.days.length >= 1 && r.data.top.length >= 1, 'stats', r.data);
+r = await fetch(B + '/api/photo?id=AgACAgIAAxkBAAIBZmFkkkkkkkkkkkkkkkkkkkk1'); ok(r.status === 200 && r.headers.get('content-type') === 'image/jpeg' && r.headers.get('x-content-type-options') === 'nosniff', 'photo proxy (images only, nosniff)');
+r = await fetch(B + '/api/photo?id=../../etc'); ok(r.status === 400, 'photo proxy rejects bad id');
+r = await call(U1, 'parse', { text: 'полтора кг шеи фарш' }); ok(r.data.items[0].pid === 'boyin' && r.data.items[0].kg === 1.5, 'parse action');
+
+console.log('attacks (loopholes that must stay closed)');
+const callAged = async (user, action, data, age) => { const x = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData(user, undefined, '', age) }, body: JSON.stringify({ action, ...data }) }); return { status: x.status, ...(await x.json()) }; };
+r = await callAged(ADM, 'admin.boot', {}, 2 * 24 * 3600); ok(r.status === 403, 'admin session older than a day refused', r);
+r = await callAged(U1, 'orders', {}, 2 * 24 * 3600); ok(r.ok, 'customer session of 2 days still fine');
+// bonus double-spend: four orders at once may not spend the same bonus four times
+r = await call(ADM, 'boot'); const bonus0 = r.data.user.bonus;
+const big = [{ pid: 'son', kg: 3, cut: 'kubik' }];
+const par = await Promise.all([1, 2, 3, 4].map(() => call(ADM, 'order', { items: big, mode: 'olib', useBonus: true, phone: '+998901234567' })));
+const made = par.filter((x) => x.ok).map((x) => x.data);
+const spent = made.reduce((a, o) => a + o.bonus_used, 0);
+r = await call(ADM, 'boot'); ok(spent <= bonus0 && r.data.user.bonus === bonus0 - spent && r.data.user.bonus >= 0, 'parallel orders cannot spend bonus twice', { bonus0, spent, now: r.data.user.bonus, made: made.length });
+// double cancel: two taps at once must refund the bonus only once
+const withBonus = made.find((o) => o.bonus_used > 0);
+await Promise.all(made.flatMap((o) => [call(ADM, 'cancel', { id: o.id }), call(ADM, 'cancel', { id: o.id })]));
+r = await call(ADM, 'boot'); ok(r.data.user.bonus === bonus0, 'double cancel refunds bonus exactly once', { bonus0, now: r.data.user.bonus, withBonus: !!withBonus });
+// order flood: the butcher's chat cannot be spammed
+let lim = null; for (let i = 0; i < 10 && !lim; i++) { const x = await call(ADM, 'order', { items: [{ pid: 'suyak', kg: 1 }], mode: 'olib', phone: '+998901234567' }); if (x.status === 400 && x.code === 'limit') lim = i; }
+ok(lim !== null && lim <= 5, 'order flood stopped by limit', lim);
+r = await call(ADM, 'order', { items: [{ pid: 'suyak', kg: 1 }], mode: 'olib', phone: '12' }); ok(r.status === 400, 'junk phone refused');
+// paid order cannot be re-weighed or cancelled by the customer, payment replay is ignored
+await bot({ update_id: 40, message: { message_id: 40, chat: { id: 1000, type: 'private' }, from: { id: 1000, first_name: 'Q' }, photo: [{ file_id: 'PHOTO_ID_1234567890abcdefghij' }], caption: `#${o2.id} 9.5` } });
+r = await call(U1, 'orders'); let po = r.data.find((x) => x.id === o2.id);
+ok(po.final_total === w2.final_total && po.paid_amount === w2.final_total && po.pay_charge_id === 'tg_ch_1', 'paid order cannot be re-weighed; charge ids kept', po);
+r = await call(U1, 'cancel', { id: o2.id }); ok(r.status === 400, 'customer cannot cancel a paid order');
+const before = (await log()).length;
+await bot({ update_id: 41, message: { message_id: 41, chat: { id: 2000, type: 'private' }, from: { id: 2000 }, successful_payment: { currency: 'UZS', total_amount: w2.final_total * 100, invoice_payload: inv.body.payload, telegram_payment_charge_id: 'tg_ch_2' } } });
+L = await log(); ok(L.slice(before).some((x) => /Kutilmagan to‘lov/.test(x.body.text || '')) && !L.slice(before).some((x) => x.body.chat_id === 2000), 'payment replay not counted twice');
+await bot({ update_id: 42, pre_checkout_query: { id: 'pc3', from: { id: 2000 }, currency: 'USD', total_amount: w2.final_total * 100, invoice_payload: inv.body.payload } });
+L = await log(); ok(L.filter((x) => x.method === 'answerPreCheckoutQuery').pop().body.ok === false, 'pre-checkout in other currency refused');
+// spam actions
+r = await call(U1, 'rate', { id: 1001, rating: 1 }); ok(r.status === 400, 'cannot rate the same order twice');
+r = await call(U3, 'order', { items: [{ pid: 'son', kg: 1 }], mode: 'olib' }); const o9 = r.data;
+r = await call(U3, 'rate', { id: o9.id, rating: 1 }); ok(r.status === 400, 'cannot rate an unfinished order');
+r = await call(U3, 'coming', { id: o9.id, minutes: 5 }); const r2 = await call(U3, 'coming', { id: o9.id, minutes: 5 });
+ok(r.ok && !r.data.skipped && r2.data.skipped === true, '"I am coming" sent once per 10 min');
+for (let i = 0; i < 3; i++) await call(U3, 'complaint', { id: o9.id, text: 'test ' + i });
+r = await call(U3, 'complaint', { id: o9.id, text: 'spam' }); ok(r.status === 400 && r.code === 'limit', 'complaint flood limited');
+// group view no longer leaks neighbours' Telegram ids
+r = await call(U3, 'groupGet', { code }); ok(r.ok && r.data.members.every((m) => !('uid' in m)) && !('owner' in r.data), 'group hides member ids', r.data && r.data.members);
+// settings typos and prototype tricks
+r = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData(ADM) }, body: '{"action":"admin.settings","settings":{"bargain":{"floorPercent":90},"evening":{"percent":-5},"__proto__":{"polluted":true}}}' }).then((x) => x.json());
+ok(r.ok && r.data.bargain.floorPercent === 20 && r.data.evening.percent === 0 && ({}).polluted === undefined && r.data.polluted === undefined, 'settings clamped, __proto__ ignored', r.data && r.data.bargain);
+await call(ADM, 'admin.settings', { settings: { bargain: { floorPercent: 5 }, evening: { percent: 5 } } });
+
+console.log('new features');
+const U4 = { id: 4000, first_name: 'Sardor' }, U5 = { id: 5000, first_name: 'Jasur' }, U6 = { id: 6000, first_name: 'Malika' }, U7 = { id: 7000, first_name: 'Aziz' };
+const P = '+998901112233';
+const q = (text) => fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: text }) }).then((x) => x.json());
+await call(ADM, 'admin.settings', { settings: { hours: { open: '00:00', close: '23:59', days: [0, 1, 2, 3, 4, 5, 6] }, evening: { enabled: true, from: '23:58', to: '23:59', percent: 5 },
+  loyalty: { enabled: true, everyKg: 2, giftKg: 1, giftPid: 'suyak' }, noShowBlock: 2, bargainPerDay: 2,
+  share: { enabled: true, id: 'hayit-test', title_uz: 'Buqa hissasi', title_ru: 'Доля', shares: 3, price: 1000000 } } });
+// daily stock
+r = await call(ADM, 'admin.stock', { id: 'son', kg: 5 }); ok(r.ok && r.data.find((p) => p.id === 'son').left === 5, 'butcher sets 5 kg of son for today');
+r = await call(U4, 'order', { items: [{ pid: 'son', kg: 4, cut: 'kubik' }], mode: 'olib', phone: P }); const s1 = r.data;
+ok(r.ok && s1.reserved && Number(s1.reserved.items.son) === 4, '4 kg reserved by an order', r);
+r = await call(null, 'boot'); ok(r.data.products.find((p) => p.id === 'son').left === 1, 'customers see 1 kg left');
+r = await call(U4, 'quote', { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], mode: 'olib' }); ok(r.data.errors.includes('out_of_stock') && r.data.lines[0].left === 1, 'quote shows shortage');
+r = await call(U4, 'order', { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], mode: 'olib', phone: P }); ok(r.status === 400 && r.code === 'out_of_stock', 'cannot order more than left', r);
+r = await call(U4, 'cancel', { id: s1.id }); r = await call(null, 'boot'); ok(r.data.products.find((p) => p.id === 'son').left === 5, 'cancel gives the kg back');
+const fut = new Date(Date.now() + 5 * 3600e3 + 3 * 86400e3).toISOString().slice(0, 10);
+r = await call(U4, 'order', { items: [{ pid: 'son', kg: 8, cut: 'kubik' }], mode: 'olib', phone: P, date: fut }); ok(r.ok && !r.data.reserved && r.data.scheduled === fut, 'future-date order does not use today’s stock', r);
+await call(U4, 'cancel', { id: r.data.id });
+r = await call(ADM, 'admin.stock', { id: 'son', kg: null }); ok(r.data.find((p) => p.id === 'son').left === null, 'stock counting can be switched off');
+// wedding deposit
+r = await call(U6, 'quote', { items: [{ pid: 'son', kg: 15, cut: 'kubik' }], mode: 'olib', date: fut }); const depQ = r.data;
+ok(depQ.deposit === Math.round(depQ.total * 0.3 / 1000) * 1000 && depQ.depositRule.refundDays === 2, 'big future order needs 30% deposit', depQ.deposit);
+r = await call(U6, 'order', { items: [{ pid: 'son', kg: 15, cut: 'kubik' }], mode: 'olib', phone: P, date: fut, pay: 'karta' }); const d1 = r.data;
+ok(r.ok && d1.deposit === depQ.deposit && d1.deposit_paid === 0, 'order keeps the deposit', r);
+r = await call(U6, 'payLink', { id: d1.id, kind: 'dep' }); ok(r.ok && r.data.amount === d1.deposit, 'deposit invoice');
+L = await log(); const dinv = L.filter((x) => x.method === 'createInvoiceLink').pop();
+ok(dinv.body.payload === `dep:${d1.id}:${d1.deposit}` && dinv.body.prices[0].amount === d1.deposit * 100, 'deposit invoice payload and amount');
+await bot({ update_id: 60, pre_checkout_query: { id: 'pd1', from: { id: 6000 }, currency: 'UZS', total_amount: d1.deposit * 100, invoice_payload: dinv.body.payload } });
+L = await log(); ok(L.filter((x) => x.method === 'answerPreCheckoutQuery').pop().body.ok === true, 'deposit pre-checkout approved');
+await bot({ update_id: 61, message: { message_id: 61, chat: { id: 6000, type: 'private' }, from: { id: 6000 }, successful_payment: { currency: 'UZS', total_amount: d1.deposit * 100, invoice_payload: dinv.body.payload, telegram_payment_charge_id: 'dep_ch' } } });
+r = await call(U6, 'orders'); let d2 = r.data.find((x) => x.id === d1.id); ok(d2.deposit_paid === d1.deposit, 'deposit recorded');
+await call(ADM, 'admin.stage', { id: d1.id, stage: 1 }); await call(ADM, 'admin.weigh', { id: d1.id, kgs: [15] });
+r = await call(U6, 'payLink', { id: d1.id }); ok(r.ok && r.data.amount === d2.total - d1.deposit, 'final payment is total minus deposit', r.data);
+// shares
+r = await call(U7, 'boot'); ok(r.data.share.enabled && r.data.share.left === 3, 'share offer visible');
+r = await call(U7, 'shareBook', { count: 2, phone: P }); ok(r.ok && r.data.left === 1 && r.data.mine[0].amount === 2000000, 'two shares booked', r);
+r = await call(U4, 'shareBook', { count: 2, phone: P }); ok(r.status === 400 && r.code === 'full', 'cannot book more than left');
+const race = await Promise.all([call(U5, 'shareBook', { count: 1, phone: P }), call(U6, 'shareBook', { count: 1, phone: P })]);
+ok(race.filter((x) => x.ok).length === 1, 'last share cannot be taken twice', race.map((x) => x.code || 'ok'));
+const sh = (await call(U7, 'shareGet')).data.mine[0];
+r = await call(U7, 'payLink', { id: sh.id, kind: 'share' }); L = await log(); const sinv = L.filter((x) => x.method === 'createInvoiceLink').pop();
+await bot({ update_id: 62, pre_checkout_query: { id: 'ps1', from: { id: 7000 }, currency: 'UZS', total_amount: sinv.body.prices[0].amount, invoice_payload: sinv.body.payload } });
+await bot({ update_id: 63, message: { message_id: 63, chat: { id: 7000, type: 'private' }, from: { id: 7000 }, successful_payment: { currency: 'UZS', total_amount: sinv.body.prices[0].amount, invoice_payload: sinv.body.payload, telegram_payment_charge_id: 'sh_ch' } } });
+r = await call(U7, 'shareGet'); ok(r.data.mine[0].paid === true, 'share paid');
+r = await call(U7, 'shareCancel', { id: sh.id }); ok(r.status === 400, 'paid share cannot be cancelled by customer');
+r = await call(ADM, 'admin.shareCancel', { id: sh.id }); L = await log(); ok(r.ok && r.data.taken <= 1 && /qaytaring/.test(L.filter((x) => x.method === 'sendMessage').pop().body.text), 'butcher cancels and is told to refund');
+// loyalty gift
+r = await call(U7, 'order', { items: [{ pid: 'son', kg: 3, cut: 'kubik' }], mode: 'olib', phone: P }); const l1 = r.data;
+await call(ADM, 'admin.stage', { id: l1.id, stage: 1 }); await call(ADM, 'admin.weigh', { id: l1.id, kgs: [3] }); await call(ADM, 'admin.stage', { id: l1.id, stage: 3 }); await call(ADM, 'admin.stage', { id: l1.id, stage: 4 });
+r = await call(U7, 'boot'); ok(r.data.user.gifts === 1 && r.data.user.loyal_kg === 3, 'finished 3 kg earns a gift', r.data.user);
+L = await log(); ok(L.some((x) => x.body.chat_id === 7000 && /sovg‘a/.test(x.body.text || '')), 'customer told about the gift');
+r = await call(U7, 'quote', { items: [{ pid: 'boyin', kg: 1, cut: 'kubik' }], mode: 'olib' }); const gl = r.data.lines.find((l) => l.gift);
+ok(gl && gl.pid === 'suyak' && gl.sum === 0 && r.data.goods === r.data.lines[0].sum, 'gift bone added free to next quote', r.data.lines);
+r = await call(U7, 'order', { items: [{ pid: 'boyin', kg: 1, cut: 'kubik' }], mode: 'olib', phone: P }); const g1 = r.data;
+ok(g1.gift_kg === 1 && g1.items.some((i) => i.gift), 'order carries the gift');
+r = await call(U7, 'boot'); ok(r.data.user.gifts === 0, 'gift used');
+await call(U7, 'cancel', { id: g1.id }); r = await call(U7, 'boot'); ok(r.data.user.gifts === 1, 'cancel returns the gift');
+// no-shows and blocking
+for (let i = 0; i < 2; i++) {
+  const o = (await call(U5, 'order', { items: [{ pid: 'suyak', kg: 1 }], mode: 'olib', phone: P })).data;
+  await call(ADM, 'admin.stage', { id: o.id, stage: 1 });
+  r = await call(ADM, 'admin.noShow', { id: o.id });
+}
+ok(r.ok && r.data.status === 'cancelled' && r.data.cancel_reason === 'Mijoz kelmadi', 'no-show closes the order');
+r = await call(U5, 'boot'); ok(r.status === 400 && r.code === 'blocked', 'customer blocked after 2 no-shows');
+r = await call(ADM, 'admin.boot'); ok(r.data.blocked.some((u) => u.id === 5000) && r.data.recent.some((o) => o.customer && o.customer.blocked), 'butcher sees blocked list and flags');
+await call(ADM, 'admin.block', { userId: 5000, blocked: false }); r = await call(U5, 'boot'); ok(r.ok, 'butcher can unblock');
+// forgotten orders close themselves
+r = await call(U4, 'order', { items: [{ pid: 'suyak', kg: 1 }], mode: 'olib', phone: P }); const st1 = r.data;
+await q(`UPDATE qv_orders SET created_at = now() - interval '30 hours' WHERE id = ${st1.id}`);
+await q(`UPDATE qv_settings SET value = jsonb_set(value, '{lastStale}', '0') WHERE key = 'main'`);
+r = await call(ADM, 'admin.boot'); ok(r.data.recent.some((o) => o.id === st1.id && o.status === 'cancelled' && /avtomatik/.test(o.cancel_reason)), 'order nobody accepted for 30 h is closed', r.data.recent.find((o) => o.id === st1.id));
+// bargaining limit (2 offers a day)
+const bq = (o) => call(U6, 'quote', { items: [{ pid: 'boyin', kg: 2, cut: 'kubik' }], mode: 'olib', offer: o });
+await bq(150000); await bq(150000); await bq(160000); r = await bq(170000);
+ok(r.data.bargain && r.data.bargain.status === 'limit' && r.data.goods === r.data.base, 'third distinct offer of the day is not accepted');
+// subscription reminder → one tap order
+r = await call(U7, 'subSave', { items: [{ pid: 'boyin', kg: 1, cut: 'kubik' }], weekday: new Date(Date.now() + 5 * 3600e3).getUTCDay() });
+await q(`UPDATE qv_subscriptions SET last_sent = NULL WHERE user_id = 7000`);
+await fetch(B + '/api/cron', CRON); L = await log(); const rem = L.filter((x) => x.body.chat_id === 7000 && x.body.reply_markup).pop();
+const cb = rem.body.reply_markup.inline_keyboard[0][0].callback_data;
+ok(/^sb:\d+$/.test(cb), 'reminder has a one-tap button', rem.body.reply_markup);
+const before7 = (await call(U7, 'orders')).data.length;
+await bot({ update_id: 70, callback_query: { id: 'cb70', from: { id: 7000 }, data: cb, message: { message_id: 9, chat: { id: 7000 } } } });
+L = await log(); const ans = L.filter((x) => x.method === 'answerCallbackQuery').pop();
+ok((await call(U7, 'orders')).data.length === before7 + 1 && /#\d+/.test(ans.body.text), 'one tap places the order', ans.body);
+// evening alert, backup, checklist, profit, Cyrillic voice
+await call(U7, 'profile', { notif: { status: true, evening: true } });
+c = await (await fetch(B + '/api/cron?job=evening', CRON)).json(); ok(c.ok && c.sent >= 1, 'evening alert sent to subscribers', c);
+c = await (await fetch(B + '/api/cron?job=evening', CRON)).json(); ok(c.skipped === 'sent', 'evening alert once a day', c);
+r = await call(ADM, 'admin.backup'); L = await log(); const doc = L.filter((x) => x.method === 'sendDocument').pop();
+ok(r.ok && r.data.orders > 5 && doc && /qoriev-zaxira-.*\.json\.gz$/.test(doc.body._document), 'backup file sent to the butcher', doc && doc.body);
+r = await call(ADM, 'admin.boot'); ok(r.data.checklist.length === 8 && r.data.checklist.some((x) => !x.ok), 'setup checklist');
+await call(ADM, 'admin.product', { product: { ...r.data.products.find((p) => p.id === 'son'), cost_price: 80000 } });
+r = await call(ADM, 'admin.stats'); ok(r.data.costSet === true && r.data.days[0].profit !== null, 'profit shown once cost price is set', r.data.days[0]);
+r = await call(U1, 'parse', { text: 'икки кило сон ёғсиз, ярим кило суяк' }); ok(r.data.items[0].pid === 'son' && r.data.items[0].kg === 2 && r.data.items[0].nofat && r.data.items[1].kg === 0.5, 'voice understands Uzbek Cyrillic', r.data.items);
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

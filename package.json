@@ -8,10 +8,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:e2e": "node test/e2e/run.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0",
     "postgres": "^3.4.11"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

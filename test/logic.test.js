@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { price, finalAfterWeighing, needsConfirmation, parseOrderText, encodeCart, decodeCart, deliveryFee, isOpen, nextOpening, mergeSettings, DEFAULT_PRODUCTS, weddingKg } from '../lib/logic.js';
+import { price, finalAfterWeighing, needsConfirmation, parseOrderText, encodeCart, decodeCart, deliveryFee, isOpen, nextOpening, mergeSettings, safeSettings, DEFAULT_PRODUCTS, weddingKg } from '../lib/logic.js';
 
 const S = mergeSettings({ evening: { enabled: false } });
 const P = DEFAULT_PRODUCTS;
@@ -109,4 +109,35 @@ test('opening hours', () => {
 test('wedding calculator', () => {
   assert.equal(weddingKg(S, 'osh', 100), 10);
   assert.equal(weddingKg(S, 'kabob', 30), 7.5);
+});
+
+test('daily stock: asking for more than is left marks the line out', () => {
+  const products = DEFAULT_PRODUCTS.map((p) => (p.id === 'son' ? { ...p, left: 3 } : { ...p, left: null }));
+  const q = price({ items: [{ pid: 'son', kg: 2, cut: 'kubik' }, { pid: 'son', kg: 2, cut: 'qiyma' }], products, settings: S, mode: 'olib' });
+  assert.ok(q.errors.includes('out_of_stock')); // 2 + 2 kg of one product share the same 3 kg
+  const ok = price({ items: [{ pid: 'son', kg: 3, cut: 'kubik' }], products, settings: S, mode: 'olib' });
+  assert.deepEqual(ok.errors, []);
+  const later = price({ items: [{ pid: 'son', kg: 9, cut: 'kubik' }], products, settings: S, mode: 'olib', checkStock: false });
+  assert.deepEqual(later.errors, []); // orders for another day do not use today's stock
+});
+
+test('loyalty gift line is free and does not change meat price or bonus bone', () => {
+  const base = price({ items: [{ pid: 'son', kg: 2, cut: 'kubik' }], products: DEFAULT_PRODUCTS, settings: S, mode: 'olib' });
+  const g = price({ items: [{ pid: 'son', kg: 2, cut: 'kubik' }], products: DEFAULT_PRODUCTS, settings: S, mode: 'olib', gift: { pid: 'suyak', kg: 1 } });
+  const line = g.lines.find((l) => l.gift);
+  assert.equal(line.sum, 0);
+  assert.equal(g.total, base.total);
+  assert.equal(g.meatKg, base.meatKg);
+});
+
+test('voice: Uzbek Cyrillic, grams and compound numbers', () => {
+  const r = parseOrderText('ўн беш кило сон қийма, 500 грамм бўйин', DEFAULT_PRODUCTS);
+  assert.deepEqual(r.items.map((i) => [i.pid, i.kg, i.cut]), [['son', 15, 'qiyma'], ['boyin', 0.5, 'kubik']]);
+});
+
+test('settings guard: risky values are clamped', () => {
+  const s = safeSettings(mergeSettings({ bargain: { floorPercent: 80 }, deposit: { percent: 300 }, share: { id: 'hayit 2027!!' } }));
+  assert.equal(s.bargain.floorPercent, 20);
+  assert.equal(s.deposit.percent, 100);
+  assert.equal(s.share.id, 'hayit2027');
 });

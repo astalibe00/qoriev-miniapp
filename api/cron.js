@@ -1,4 +1,6 @@
 import { sql, ensureDb, hasDb, getProducts, getSettings, saveSettings } from '../lib/db.js';
+import { closeStale } from '../lib/orders.js';
+import { sendBackup } from '../lib/backup.js';
 import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
 import { encodeCart, localNow, CUTS } from '../lib/logic.js';
 
@@ -11,6 +13,9 @@ export default async function handler(req, res) {
   if (!hasDb) return res.status(200).json({ skipped: 'no db' });
   await ensureDb();
   const base = appUrl(req), now = localNow();
+  const job = String((req.query && req.query.job) || new URL(req.url, 'http://x').searchParams.get('job') || 'daily');
+  if (job === 'evening') return res.status(200).json(await eveningAlert(base, now));
+  const closed = await closeStale(base, 50);
   const products = Object.fromEntries((await getProducts()).map((p) => [p.id, p]));
   let sent = 0;
   const subs = await sql`SELECT s.*, u.lang FROM qv_subscriptions s JOIN qv_users u ON u.id = s.user_id
@@ -21,7 +26,8 @@ export default async function handler(req, res) {
     const ok = await tgSafe('sendMessage', {
       chat_id: Number(s.user_id),
       text: (ru ? '🗓 Ваш еженедельный заказ:\n' : '🗓 Haftalik buyurtmangiz vaqti keldi:\n') + lines,
-      reply_markup: { inline_keyboard: [[{ text: ru ? '🛒 Оформить' : '🛒 Rasmiylashtirish', web_app: { url: `${base}/?cart=${encodeURIComponent(encodeCart(s.items))}` } }]] }
+      reply_markup: { inline_keyboard: [[{ text: ru ? '✅ Заказать как обычно' : '✅ Odatdagidek buyurtma', callback_data: `sb:${s.id}` }],
+        [{ text: ru ? '✏️ Изменить' : '✏️ O‘zgartirish', web_app: { url: `${base}/?cart=${encodeURIComponent(encodeCart(s.items))}` } }]] }
     });
     if (ok) { sent++; await sql`UPDATE qv_subscriptions SET last_sent = ${now.ymd}::date WHERE id = ${s.id}`; }
   }
@@ -35,5 +41,30 @@ export default async function handler(req, res) {
       if (ok) sent++;
     }
   }
-  return res.status(200).json({ ok: true, sent });
+  let backup = null;
+  if (now.day === 0 && st.lastBackup !== now.ymd) {
+    const s2 = await getSettings();
+    s2.lastBackup = now.ymd;
+    await saveSettings(s2);
+    try { backup = await sendBackup(); } catch (e) { backup = { error: String(e.message || e).slice(0, 200) }; }
+  }
+  return res.status(200).json({ ok: true, sent, closed, backup });
+}
+
+// Evening market: one message a day to customers who asked for it in their profile
+async function eveningAlert(base, now) {
+  const st = await getSettings();
+  const ev = st.evening || {};
+  if (!ev.enabled || !(Number(ev.percent) > 0) || !(st.hours.days || []).includes(now.day)) return { ok: true, skipped: 'off' };
+  if (st.lastEvening === now.ymd) return { ok: true, skipped: 'sent' };
+  st.lastEvening = now.ymd;
+  await saveSettings(st);
+  const users = await sql`SELECT id, lang FROM qv_users WHERE NOT bot_blocked AND NOT blocked AND COALESCE((notif->>'evening')::boolean, false) LIMIT 900`;
+  let sent = 0;
+  for (const u of users) {
+    const ru = u.lang === 'ru';
+    const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: ru ? `🌇 Сегодня ${ev.from}–${ev.to} вечерний базар: −${ev.percent}% на всё мясо.` : `🌇 Bugun ${ev.from}–${ev.to} kechki bozor: barcha go‘shtga −${ev.percent}%.`, reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });
+    if (ok) sent++;
+  }
+  return { ok: true, sent };
 }
