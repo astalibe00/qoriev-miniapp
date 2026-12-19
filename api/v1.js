@@ -9,11 +9,11 @@ import { announceState, announceStep, announceSoon } from '../lib/announce.js';
 import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
 import { haggleTurn, cartKey, limitWords } from '../lib/haggle.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
+import { esc } from '../lib/esc.js';
 
 export const config = { maxDuration: 60 };
 
 const str = (v, n = 200) => String(v == null ? '' : v).slice(0, n);
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
 function sanitizeAddresses(list) {
   return (Array.isArray(list) ? list : []).slice(0, 5).map((a) => ({

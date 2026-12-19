@@ -6,11 +6,11 @@ import { parseOrderText, encodeCart, CUTS, localNow } from '../lib/logic.js';
 import { adminText, adminKeyboard, notifyAdminsText, fmt } from '../lib/notify.js';
 import { startRegistration, handleRegistration } from '../lib/register.js';
 import { announceSoon } from '../lib/announce.js';
+import { esc } from '../lib/esc.js';
 
 export const config = { maxDuration: 30 };
 
 const real = (v) => v && !/^\s*\[.*\]\s*$/.test(String(v));
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
 async function reply(chatId, text, extra = {}) {
   return tgSafe('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...extra });

@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = Number(process.env.PORT || 3999);
 process.env.BOT_TOKEN = '123456:TEST_TOKEN_abcdefghijklmnopqrstuv';
@@ -34,7 +34,7 @@ globalThis.fetch = async (url, opts = {}) => {
   return realFetch(url, opts);
 };
 const handlers = {};
-for (const n of ['v1', 'bot', 'setup', 'photo', 'cron']) handlers[n] = (await import(path.join(APP, 'api', n + '.js'))).default;
+for (const n of ['v1', 'bot', 'setup', 'photo', 'cron']) handlers[n] = (await import(pathToFileURL(path.join(APP, 'api', n + '.js')).href)).default;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -43,7 +43,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/__sql') {
     const chunks = []; for await (const c of req) chunks.push(c);
     const { q } = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-    const { sql } = await import(path.join(APP, 'lib', 'db.js'));
+    const { sql } = await import(pathToFileURL(path.join(APP, 'lib', 'db.js')).href);
     const rows = await sql(Object.assign([q], { raw: [q] })); // a real template-strings object, as postgres.js requires
     res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify(rows));
   }
