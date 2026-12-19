@@ -37,6 +37,21 @@ function compress(file, max = 1280) {
 }
 
 
+// one-colour line icons (no emoji in the interface)
+const AI = {
+  chart: 'M4 20V11M10 20V5M16 20v-6M21 20H3', chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
+  cam: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', mega: 'M3 10v4h4l6 4V6L7 10zM17 9a4 4 0 0 1 0 6M20 6a8 8 0 0 1 0 12',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01', gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7S10 3 7.5 3 5 6 7.5 7M12 7s2-4 4.5-4S19 6 16.5 7',
+  pie: 'M12 3v9h9A9 9 0 1 1 12 3zM15 3.5A9 9 0 0 1 20.5 9H15z', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  store: 'M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M9 20v-6h6v6', truck: 'M2 6h11v10H2zM13 10h5l3 3v3h-8M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  basket: 'M3 10h18l-2 10H5zM8 10l4-6 4 6', doc: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4', scale: 'M12 4v15M8 19h8M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z',
+  users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4-6.3',
+  pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  check: 'M5 12l5 5 9-10', print: 'M7 8V3h10v5M6 18H4v-8h16v8h-2M7 14h10v7H7z'
+};
+const aic = (n, size = 18) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;vertical-align:-3px"><path d="${AI[n]}"/></svg>`;
+
 // ---------------- layout: bottom menu, sections and pages ----------------
 const NAV = [
   ['home', 'Bosh', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
@@ -47,20 +62,20 @@ const NAV = [
 ];
 // "Boshqa": every setting has one obvious place
 const PAGES = {
-  stats: { g: 'Savdo', icon: '📊', t: 'Hisobot', view: () => VIEW_STATS() },
-  complaints: { g: 'Savdo', icon: '💬', t: 'Shikoyatlar', view: () => VIEW_COMPLAINTS(), badge: () => S.data.complaints.length },
-  post: { g: 'Marketing', icon: '📸', t: 'Bugungi go‘sht va xabar', view: () => VIEW_POST() },
-  announce: { g: 'Marketing', icon: '📣', t: 'Yangilanish xabarlari', view: () => VIEW_ANNOUNCE() },
-  promo: { g: 'Marketing', icon: '🏷', t: 'Chegirma va savdolashish', boxes: ['evening', 'bargain'] },
-  rewards: { g: 'Marketing', icon: '🎁', t: 'Bonus va sodiqlik', boxes: ['loyalty', 'bonusBone', 'referral'] },
-  share: { g: 'Marketing', icon: '🐂', t: 'Hayit hissasi', boxes: ['share'] },
-  wedding: { g: 'Marketing', icon: '💍', t: 'To‘y: zaklad va bron', boxes: ['deposit', 'preorder', 'wedding'] },
-  shop: { g: 'Do‘kon', icon: '🏪', t: 'Do‘kon va ish vaqti', boxes: ['shop', 'hours'] },
-  delivery: { g: 'Do‘kon', icon: '🚚', t: 'Yetkazish va xizmatlar', boxes: ['delivery', 'fees', 'tolerance'] },
-  bundles: { g: 'Do‘kon', icon: '🧺', t: 'Tayyor to‘plamlar', boxes: ['bundles'] },
-  texts: { g: 'Do‘kon', icon: '📝', t: 'Ishonch va oferta matnlari', boxes: ['trust', 'legal'] },
-  rules: { g: 'Do‘kon', icon: '🛡', t: 'Qoidalar va bloklanganlar', boxes: ['rules', 'blocked'] },
-  backup: { g: 'Do‘kon', icon: '🗄', t: 'Zaxira nusxa', boxes: ['backup'] }
+  stats: { g: 'Savdo', icon: 'chart', t: 'Hisobot', view: () => VIEW_STATS() },
+  complaints: { g: 'Savdo', icon: 'chat', t: 'Shikoyatlar', view: () => VIEW_COMPLAINTS(), badge: () => S.data.complaints.length },
+  post: { g: 'Marketing', icon: 'cam', t: 'Bugungi go‘sht va xabar', view: () => VIEW_POST() },
+  announce: { g: 'Marketing', icon: 'mega', t: 'Yangilanish xabarlari', view: () => VIEW_ANNOUNCE() },
+  promo: { g: 'Marketing', icon: 'tag', t: 'Chegirma va savdolashish', boxes: ['evening', 'bargain'] },
+  rewards: { g: 'Marketing', icon: 'gift', t: 'Bonus va sodiqlik', boxes: ['loyalty', 'bonusBone', 'referral'] },
+  share: { g: 'Marketing', icon: 'pie', t: 'Hayit hissasi', boxes: ['share'] },
+  wedding: { g: 'Marketing', icon: 'cal', t: 'To‘y: zaklad va bron', boxes: ['deposit', 'preorder', 'wedding'] },
+  shop: { g: 'Do‘kon', icon: 'store', t: 'Do‘kon va ish vaqti', boxes: ['shop', 'hours'] },
+  delivery: { g: 'Do‘kon', icon: 'truck', t: 'Yetkazish va xizmatlar', boxes: ['delivery', 'fees', 'tolerance'] },
+  bundles: { g: 'Do‘kon', icon: 'basket', t: 'Tayyor to‘plamlar', boxes: ['bundles'] },
+  texts: { g: 'Do‘kon', icon: 'doc', t: 'Ishonch va oferta matnlari', boxes: ['trust', 'legal'] },
+  rules: { g: 'Do‘kon', icon: 'shield', t: 'Qoidalar va bloklanganlar', boxes: ['rules', 'blocked'] },
+  backup: { g: 'Do‘kon', icon: 'archive', t: 'Zaxira nusxa', boxes: ['backup'] }
 };
 const today = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const isFuture = (o) => o.scheduled && o.scheduled > today();
@@ -99,33 +114,33 @@ function linkLabels(root) {
 
 function orderCard(o) {
   const isNew = o.stage === 0 && o.status === 'active' && !S.seen.has(o.id);
-  const items = o.items.map((i) => `• ${i.gift ? '🎁 ' : ''}${esc(i.name_uz)} — ${kgT(i.kg)} kg${i.actualKg != null ? ` → <b>${kgT(i.actualKg)} kg</b>` : ''}, ${CUTS[i.cut] || ''}${i.nofat ? ', yog‘siz' : ''}${i.saw && i.cut !== 'arra' ? ', arralab' : ''}`).join('\n');
+  const items = o.items.map((i) => `• ${i.gift ? '(sovg‘a) ' : ''}${esc(i.name_uz)} — ${kgT(i.kg)} kg${i.actualKg != null ? ` → <b>${kgT(i.actualKg)} kg</b>` : ''}, ${CUTS[i.cut] || ''}${i.nofat ? ', yog‘siz' : ''}${i.saw && i.cut !== 'arra' ? ', arralab' : ''}`).join('\n');
   const a = o.address || {};
   const acts = [];
   if (o.status === 'active') {
     if (o.stage === 0) acts.push(`<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="1">Qabul qilish</button>`);
-    if (o.stage <= 2 && !(o.stage === 2 && o.confirm_needed)) acts.push(`<button class="btn ${o.stage === 1 ? 'red' : 'ghost'} sm" data-a="weigh" data-id="${o.id}">${o.stage === 2 ? 'Qayta tortish' : '⚖️ Tortish'}</button>`);
+    if (o.stage <= 2 && !(o.stage === 2 && o.confirm_needed)) acts.push(`<button class="btn ${o.stage === 1 ? 'red' : 'ghost'} sm" data-a="weigh" data-id="${o.id}">${o.stage === 2 ? 'Qayta tortish' : 'Tortish'}</button>`);
     if (o.stage === 2 && !o.confirm_needed) acts.push(`<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="3">${o.mode === 'olib' ? 'Tayyor' : 'Yo‘lga chiqdi'}</button>`);
     if (o.stage === 3) acts.push(`<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="4">${o.mode === 'olib' ? 'Olib ketildi' : 'Yetkazildi'}</button>`);
     acts.push(`<button class="btn ghost sm" data-a="msg" data-id="${o.id}">Mijozga yozish</button>`);
-    if (o.stage <= 1) acts.push(`<button class="btn ghost sm" style="color:#8C1F2E" data-a="cancel" data-id="${o.id}">Bekor qilish</button>`);
-    if (o.mode === 'olib' && o.stage >= 1 && !o.paid) acts.push(`<button class="btn ghost sm" style="color:#8C1F2E" data-a="noShow" data-id="${o.id}">🚷 Kelmadi</button>`);
+    if (o.stage <= 1) acts.push(`<button class="btn ghost sm" style="color:var(--alert)" data-a="cancel" data-id="${o.id}">Bekor qilish</button>`);
+    if (o.mode === 'olib' && o.stage >= 1 && !o.paid) acts.push(`<button class="btn ghost sm" style="color:var(--alert)" data-a="noShow" data-id="${o.id}">Kelmadi</button>`);
   }
-  acts.push(`<button class="btn ghost sm" data-a="print" data-id="${o.id}">🖨 Chek</button>`);
+  acts.push(`<button class="btn ghost sm" data-a="print" data-id="${o.id}">${aic('print', 16)} Chek</button>`);
   if (o.status !== 'active' && o.customer) acts.push(o.customer.blocked
     ? `<button class="btn ghost sm" data-a="block" data-u="${o.user_id}" data-v="0">Blokdan chiqarish</button>`
-    : `<button class="btn ghost sm" style="color:#8C1F2E" data-a="block" data-u="${o.user_id}" data-v="1">🚫 Bloklash</button>`);
+    : `<button class="btn ghost sm" style="color:var(--alert)" data-a="block" data-u="${o.user_id}" data-v="1">Bloklash</button>`);
   const cu = o.customer || {};
   return `<div class="ord ${isNew ? 'new' : ''} ${S.focus === o.id ? 'focus' : ''}" id="o${o.id}">
-    <div class="hd"><b>#${o.id}</b><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${o.group_code ? `<span class="tag gold">👥 ${esc(o.group_code)}</span>` : ''}${o.scheduled ? `<span class="tag gold">📅 ${esc(o.scheduled)}</span>` : ''}${o.deposit ? `<span class="tag ${o.deposit_paid ? 'green' : 'red'}">💰 ${o.deposit_paid ? 'zaklad ✓' : 'zaklad kutilmoqda'}</span>` : ''}${cu.blocked ? '<span class="tag red">🚫 bloklangan</span>' : cu.noShows ? `<span class="tag red">⚠️ ${cu.noShows} marta kelmagan</span>` : ''}<span class="tag ${o.status === 'cancelled' ? 'red' : o.status === 'done' ? 'green' : o.stage === 0 ? 'red' : ''}">${esc(stageName(o))}</span></span></div>
-    <div class="meta">${ago(o.created_at)} · ${o.mode === 'olib' ? 'O‘zi olib ketadi' : 'Yetkazish'} · ${o.pay === 'karta' ? 'Karta' + (o.paid ? ' ✅' : '') : 'Naqd'}</div>
+    <div class="hd"><b>#${o.id}</b><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${o.group_code ? `<span class="tag gold">Guruh ${esc(o.group_code)}</span>` : ''}${o.scheduled ? `<span class="tag gold">${esc(o.scheduled)}</span>` : ''}${o.deposit ? `<span class="tag ${o.deposit_paid ? 'green' : 'red'}">${o.deposit_paid ? 'zaklad to‘langan' : 'zaklad kutilmoqda'}</span>` : ''}${cu.blocked ? '<span class="tag red">bloklangan</span>' : cu.noShows ? `<span class="tag red">${cu.noShows} marta kelmagan</span>` : ''}<span class="tag ${o.status === 'cancelled' ? 'red' : o.status === 'done' ? 'green' : o.stage === 0 ? 'red' : ''}">${esc(stageName(o))}</span></span></div>
+    <div class="meta">${ago(o.created_at)} · ${o.mode === 'olib' ? 'O‘zi olib ketadi' : 'Yetkazish'} · ${o.pay === 'karta' ? 'Karta' + (o.paid ? ', to‘langan' : '') : 'Naqd'}</div>
     <div class="items">${items}</div>
     <div class="meta">Go‘sht: <b>${fmt(o.final_goods || o.goods)}</b>${o.offer ? ` (savdolashildi: ${fmt(o.base)} → ${fmt(o.goods)})` : ''}${o.evening ? ` · kechki −${o.evening}%` : ''}${o.extras ? ` · xizmat +${fmt(o.extras)}` : ''}${o.mode === 'yetkazish' ? ` · yetkazish ${o.fee ? fmt(o.fee) : 'bepul'}` : ''}${o.bonus_used ? ` · bonus −${fmt(o.bonus_used)}` : ''}${o.deposit_paid ? ` · zaklad −${fmt(o.deposit_paid)}` : ''}<br>
       <b style="color:#1C1214;font-size:16px">Jami: ${fmt(o.final_total || o.total)} so‘m</b>${o.final_total && o.final_total !== o.total ? ` <span>(buyurtmada ${fmt(o.total)}, farq ${o.deviation}%)</span>` : ''}
-      ${o.bonus_bone ? `<br>🎁 Sovg‘a suyak: <b>${kgT(o.bonus_bone)} kg</b>` : ''}</div>
-    <div class="meta">👤 ${esc(o.name || '')} · <a href="tel:${esc(String(o.phone || '').replace(/[^+\d]/g, ''))}">${esc(o.phone || '')}</a>
-      ${o.mode === 'yetkazish' ? `<br>📍 ${esc(a.text || '')}${a.note ? ', ' + esc(a.note) : ''}${a.km ? ` · ~${a.km} km` : ''}${a.lat ? ` · <a href="https://maps.google.com/?q=${a.lat},${a.lng}" target="_blank" rel="noopener">xarita</a>` : ''}` : ''}
-      ${o.slot ? `<br>🕑 ${esc(o.slot)}` : ''}${o.comment ? `<br>💬 ${esc(o.comment)}` : ''}${o.tolerance ? '' : '<br>⚠️ Vazn farqiga rozilik bermagan — har qanday farqni tasdiqlaydi'}
+      ${o.bonus_bone ? `<br>Sovg‘a suyak: <b>${kgT(o.bonus_bone)} kg</b>` : ''}</div>
+    <div class="meta">${esc(o.name || '')} · <a href="tel:${esc(String(o.phone || '').replace(/[^+\d]/g, ''))}">${esc(o.phone || '')}</a>
+      ${o.mode === 'yetkazish' ? `<br>${aic('pin', 15)} ${esc(a.text || '')}${a.note ? ', ' + esc(a.note) : ''}${a.km ? ` · ~${a.km} km` : ''}${a.lat ? ` · <a href="https://maps.google.com/?q=${a.lat},${a.lng}" target="_blank" rel="noopener">xarita</a>` : ''}` : ''}
+      ${o.slot ? `<br>${aic('clock', 15)} ${esc(o.slot)}` : ''}${o.comment ? `<br>Izoh: ${esc(o.comment)}` : ''}${o.tolerance ? '' : '<br><b>Diqqat:</b> vazn farqiga rozilik bermagan — har qanday farqni tasdiqlaydi'}
       ${o.rating ? `<br>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}${o.review ? ' — ' + esc(o.review) : ''}` : ''}${o.cancel_reason ? `<br>Sabab: ${esc(o.cancel_reason)}` : ''}</div>
     ${o.photo ? `<img src="/api/photo?id=${encodeURIComponent(o.photo)}" alt="Tarozi" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px" loading="lazy">` : ''}
     ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
@@ -139,16 +154,16 @@ function orderRow(o) {
   let next = '';
   if (o.status === 'active') {
     if (o.stage === 0) next = `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="1">Qabul qilish</button>`;
-    else if (o.stage === 1) next = `<button class="btn red sm" data-a="weigh" data-id="${o.id}">⚖️ Tortish</button>`;
+    else if (o.stage === 1) next = `<button class="btn red sm" data-a="weigh" data-id="${o.id}">Tortish</button>`;
     else if (o.stage === 2 && !o.confirm_needed) next = `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="3">${o.mode === 'olib' ? 'Tayyor' : 'Yo‘lga chiqdi'}</button>`;
     else if (o.stage === 3) next = `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="4">${o.mode === 'olib' ? 'Olib ketildi' : 'Yetkazildi'}</button>`;
   }
   const cu = o.customer || {};
   return `<div class="orow ${isNew ? 'new' : ''}" id="o${o.id}">
     <button class="main" data-a="openOrder" data-id="${o.id}">
-      <span class="l1"><b>#${o.id}</b> ${esc(firstName(o.name) || 'Mijoz')}${cu.noShows ? ' <span class="tag red sm">⚠️ ' + cu.noShows + '</span>' : ''}<span class="sp"></span><b class="num">${fmt(o.final_total || o.total)}</b></span>
-      <span class="l2">${esc(o.items.map((i) => `${i.gift ? '🎁' : ''}${i.name_uz} ${kgT(i.actualKg != null ? i.actualKg : i.kg)} kg`).join(' · '))}</span>
-      <span class="l3"><span class="tag ${o.status === 'cancelled' ? 'red' : o.status === 'done' ? 'green' : o.stage === 0 ? 'red' : ''}">${esc(stageName(o))}</span>${o.mode === 'olib' ? '🏪' : '🚚'} ${o.pay === 'karta' ? '💳' + (o.paid ? '✅' : '') : '💵'}${o.scheduled ? ` 📅 ${esc(o.scheduled.slice(5))}` : ''}${o.deposit && !o.deposit_paid ? ' 💰' : ''}<span class="sp"></span><span class="sub">${ago(o.created_at)}</span></span>
+      <span class="l1"><b>#${o.id}</b> ${esc(firstName(o.name) || 'Mijoz')}${cu.noShows ? ' <span class="tag red sm">kelmagan: ' + cu.noShows + '</span>' : ''}<span class="sp"></span><b class="num">${fmt(o.final_total || o.total)}</b></span>
+      <span class="l2">${esc(o.items.map((i) => `${i.gift ? '(sovg‘a) ' : ''}${i.name_uz} ${kgT(i.actualKg != null ? i.actualKg : i.kg)} kg`).join(' · '))}</span>
+      <span class="l3"><span class="tag ${o.status === 'cancelled' ? 'red' : o.status === 'done' ? 'green' : o.stage === 0 ? 'red' : ''}">${esc(stageName(o))}</span><span class="sub">${o.mode === 'olib' ? 'rastadan' : 'yetkazish'} · ${o.pay === 'karta' ? 'karta' + (o.paid ? ' ✓' : '') : 'naqd'}${o.scheduled ? ` · ${esc(o.scheduled.slice(5))}` : ''}${o.deposit && !o.deposit_paid ? ' · zaklad' : ''}</span><span class="sp"></span><span class="sub">${ago(o.created_at)}</span></span>
     </button>${next ? `<div class="nx">${next}</div>` : ''}</div>`;
 }
 
@@ -175,14 +190,14 @@ const VIEWS = {
         <div class="kpi"><span>Bugun tushum</span><b class="num">${fmt(t0.revenue)}</b></div>
         <div class="kpi"><span>${st.costSet ? 'Bugun foyda' : 'O‘rtacha baho'}</span><b class="num">${st.costSet ? fmt(t0.profit || 0) : st.rating ? st.rating + ' ★' : '—'}</b></div>
       </div>
-      <div class="box"><h3>Diqqat talab</h3>${todo.length ? todo.map(([n, l, to, f, c]) => `<button class="todo" data-a="goto" data-v="${to}" data-f="${f}"><i class="${c}">${n}</i><span>${esc(l)}</span>${CHEV}</button>`).join('') : '<div class="okline">✅ Hammasi joyida — kutilayotgan ish yo‘q</div>'}</div>
+      <div class="box"><h3>Diqqat talab</h3>${todo.length ? todo.map(([n, l, to, f, c]) => `<button class="todo" data-a="goto" data-v="${to}" data-f="${f}"><i class="${c}">${n}</i><span>${esc(l)}</span>${CHEV}</button>`).join('') : `<div class="okline">${aic('check', 18)} Hammasi joyida — kutilayotgan ish yo‘q</div>`}</div>
       ${miss.length ? `<details class="box ready" ${miss.some((c) => !c.optional) ? 'open' : ''}><summary><b>Tayyorlik: ${ck.length - miss.length}/${ck.length}</b><span class="sub"> — mijozlarga chiqishdan oldin</span></summary>
-        ${ck.map((c) => `<div class="sw-row"><span>${c.ok ? '✅' : c.optional ? '◻️' : '❗'} ${esc(c.t)}${c.ok ? '' : `<br><span class="sub">${esc(c.hint)}</span>`}</span></div>`).join('')}</details>` : ''}
+        ${ck.map((c) => `<div class="sw-row"><span class="ckrow"><i class="ck ${c.ok ? 'ok' : c.optional ? 'maybe' : 'no'}">${c.ok ? aic('check', 14) : c.optional ? '' : '!'}</i><span>${esc(c.t)}${c.ok ? '' : `<br><span class="sub">${esc(c.hint)}</span>`}</span></span></div>`).join('')}</details>` : ''}
       <div class="box"><h3>Tez amallar</h3><div class="quick">
-        <button data-a="tab" data-v="products">⚖️<span>Bugungi qoldiq</span></button>
-        <button data-a="goto" data-v="more:post">📸<span>Bugungi go‘sht</span></button>
-        <button data-a="tab" data-v="customers">👥<span>Mijozlar</span></button>
-        <button data-a="goto" data-v="more:stats">📊<span>Hisobot</span></button></div></div>
+        <button data-a="tab" data-v="products">${aic('scale', 22)}<span>Bugungi qoldiq</span></button>
+        <button data-a="goto" data-v="more:post">${aic('cam', 22)}<span>Bugungi go‘sht</span></button>
+        <button data-a="tab" data-v="customers">${aic('users', 22)}<span>Mijozlar</span></button>
+        <button data-a="goto" data-v="more:stats">${aic('chart', 22)}<span>Hisobot</span></button></div></div>
       <div class="box"><h3>7 kunlik tushum</h3><div class="bars7">${days.map((x) => `<div><i style="height:${Math.round((x.revenue / mx) * 100)}%" title="${fmt(x.revenue)}"></i><span>${esc(x.d.slice(8))}</span></div>`).join('') || '<div class="hint">Hali ma’lumot yo‘q</div>'}</div></div>`;
   },
   orders() {
@@ -226,7 +241,7 @@ const VIEWS = {
   more() {
     const groups = {};
     for (const [id, p] of Object.entries(PAGES)) (groups[p.g] = groups[p.g] || []).push([id, p]);
-    return Object.entries(groups).map(([g, list]) => `<div class="sec-t">${g}</div><div class="mlist">${list.map(([id, p]) => { const b = p.badge ? p.badge() : 0; return `<button data-a="page" data-v="${id}"><span class="ic">${p.icon}</span><span class="tl">${esc(p.t)}</span>${b ? `<i class="cnt">${b}</i>` : ''}${CHEV}</button>`; }).join('')}</div>`).join('')
+    return Object.entries(groups).map(([g, list]) => `<div class="sec-t">${g}</div><div class="mlist">${list.map(([id, p]) => { const b = p.badge ? p.badge() : 0; return `<button data-a="page" data-v="${id}"><span class="ic">${aic(p.icon, 20)}</span><span class="tl">${esc(p.t)}</span>${b ? `<i class="cnt">${b}</i>` : ''}${CHEV}</button>`; }).join('')}</div>`).join('')
       + `<div class="hint" style="text-align:center">Qoriev’s · v${esc((S.ann && S.ann.latest.version) || '')}</div>`;
   }
 };
@@ -241,7 +256,7 @@ const tg = (path, label) => `<div class="sw-row"><span>${label}</span><button cl
 const ta = (path, label) => `<div class="fld"><label>${label}</label><textarea class="input" data-s="${path}" style="height:110px">${esc(get(S.settings, path) || '')}</textarea></div>`;
 const BOX = {
   shop: () => { const s = S.settings; return `<div class="box"><h3>Do‘kon</h3>${f('shop.name', 'Nomi')}<div class="f2">${f('shop.bazaar', 'Bozor')}${f('shop.stall', 'Rasta raqami')}</div><div class="f2">${f('shop.phone', 'Telefon')}${f('shop.username', 'Telegram username')}</div>
-      <div class="f2">${f('shop.lat', 'Kenglik (lat)', 'num')}${f('shop.lng', 'Uzunlik (lng)', 'num')}</div><button class="btn ghost sm" data-a="here">📍 Rastadaman — joylashuvni olish</button><div class="hint">Yetkazish narxi shu nuqtadan masofaga qarab hisoblanadi.</div></div>`; },
+      <div class="f2">${f('shop.lat', 'Kenglik (lat)', 'num')}${f('shop.lng', 'Uzunlik (lng)', 'num')}</div><button class="btn ghost sm" data-a="here">${aic('pin')} Rastadaman — joylashuvni olish</button><div class="hint">Yetkazish narxi shu nuqtadan masofaga qarab hisoblanadi.</div></div>`; },
   hours: () => { const s = S.settings; return `<div class="box"><h3>Ish vaqti</h3><div class="f2">${f('hours.open', 'Ochiladi', 'time')}${f('hours.close', 'Yopiladi', 'time')}</div>
       <div class="days">${DAYS.map((dn, i) => `<button class="${(s.hours.days || []).includes(i) ? 'on' : ''}" data-a="day" data-v="${i}">${dn}</button>`).join('')}</div><div class="hint">Yopiq paytda kelgan buyurtma keyingi ish kuniga yoziladi.</div></div>`; },
   fees: () => { const s = S.settings; return `<div class="box"><h3>Xizmatlar narxi</h3><div class="f2">${f('fees.nofat', 'Yog‘siz qilish (buyurtmaga)', 'num')}${f('fees.saw', 'Suyak arralash (buyurtmaga)', 'num')}</div></div>`; },
@@ -260,7 +275,7 @@ const BOX = {
   share: () => { const s = S.settings; return `<div class="box"><h3>Hayit: buqa hissasi</h3>${tg('share.enabled', 'Ilovada ko‘rsatish')}<div class="f2">${f('share.title_uz', 'Sarlavha (uz)')}${f('share.title_ru', 'Sarlavha (ru)')}</div>
       <div class="f3">${f('share.date', 'Sana (masalan 16-may)')}${f('share.shares', 'Nechta hissa', 'num')}${f('share.price', '1 hissa narxi', 'num')}</div>
       <div class="f2">${f('share.note_uz', 'Izoh (uz)')}${f('share.note_ru', 'Izoh (ru)')}</div>${f('share.id', 'Tadbir kodi (yangi hayitda o‘zgartiring)')}
-      ${S.data.shares ? `<div class="sub" style="font-weight:700;margin-top:6px">Bronlar: ${S.data.shares.taken}/${S.data.shares.shares}</div>${S.data.shares.list.map((x) => `<div class="sw-row"><span>${esc(x.name)} · <a href="tel:${esc(String(x.phone || '').replace(/[^+\d]/g, ''))}">${esc(x.phone)}</a> · ${x.count} ta ${x.paid ? '✅' : ''}</span><button class="btn ghost sm" style="color:#8C1F2E" data-a="shareCancel" data-v="${x.id}">Bekor</button></div>`).join('') || '<div class="hint">Hali bron yo‘q</div>'}` : ''}</div>`; },
+      ${S.data.shares ? `<div class="sub" style="font-weight:700;margin-top:6px">Bronlar: ${S.data.shares.taken}/${S.data.shares.shares}</div>${S.data.shares.list.map((x) => `<div class="sw-row"><span>${esc(x.name)} · <a href="tel:${esc(String(x.phone || '').replace(/[^+\d]/g, ''))}">${esc(x.phone)}</a> · ${x.count} ta ${x.paid ? '✅' : ''}</span><button class="btn ghost sm" style="color:var(--alert)" data-a="shareCancel" data-v="${x.id}">Bekor</button></div>`).join('') || '<div class="hint">Hali bron yo‘q</div>'}` : ''}</div>`; },
   rules: () => { const s = S.settings; return `<div class="box"><h3>Tartib va himoya</h3><div class="f3">${f('staleHours', 'Qabul qilinmagan buyurtma necha soatda yopilsin', 'num')}${f('noShowBlock', 'Necha marta kelmasa bloklansin (0 = yo‘q)', 'num')}${f('bargainPerDay', 'Kuniga nechta savdolashish', 'num')}</div></div>`; },
   blocked: () => { const s = S.settings; return `<div class="box"><h3>Bloklanganlar</h3>${(S.data.blocked || []).map((u) => `<div class="sw-row"><span>${esc(u.name || '—')} · ${esc(u.phone || '')}${u.no_shows ? ` · ${u.no_shows} marta kelmagan` : ''}</span><button class="btn ghost sm" data-a="block" data-u="${u.id}" data-v="0">Qaytarish</button></div>`).join('') || '<div class="hint">Hech kim bloklanmagan</div>'}</div>`; },
   backup: () => { const s = S.settings; return `<div class="box"><h3>Zaxira nusxa</h3><div class="hint">Har yakshanba barcha ma’lumotlar faylda Telegram’ingizga keladi. Hozir olish uchun bosing. Faylni hech kimga bermang — unda mijozlar telefoni bor.</div><button class="btn ghost sm" data-a="backup">🗄 Zaxirani hozir yuborish</button></div>`; },
@@ -269,16 +284,16 @@ const BOX = {
   trust: () => { const s = S.settings; return `<div class="box"><h3>Ishonch: halol va veterinariya</h3>${ta('trust.text_uz', 'Matn (uz)')}${ta('trust.text_ru', 'Matn (ru)')}<label class="btn ghost sm" style="cursor:pointer">📄 Ma’lumotnoma rasmini yuklash${s.trust.certPhoto ? ' (bor)' : ''}<input type="file" accept="image/*" class="sr" data-change="cert"></label></div>`; },
   bundles: () => { const s = S.settings; return `<div class="box"><h3>Tayyor to‘plamlar</h3>${(s.bundles || []).map((b, i) => `<div class="col" style="border-bottom:1px solid #F2EBE1;padding-bottom:10px"><div class="f2"><div class="fld"><label>Nomi (uz)</label><input class="input" data-s="bundles.${i}.name_uz" value="${esc(b.name_uz)}"></div><div class="fld"><label>Nomi (ru)</label><input class="input" data-s="bundles.${i}.name_ru" value="${esc(b.name_ru)}"></div></div>
         ${b.items.map((it, j) => `<div class="f3"><div class="fld"><label>Mahsulot</label><select class="input" data-s="bundles.${i}.items.${j}.pid">${S.products.map((p) => `<option value="${esc(p.id)}" ${p.id === it.pid ? 'selected' : ''}>${esc(p.name_uz)}</option>`).join('')}</select></div><div class="fld"><label>kg</label><input class="input" inputmode="decimal" data-s="bundles.${i}.items.${j}.kg" data-t="num" value="${it.kg}"></div><div class="fld"><label>Kesish</label><select class="input" data-s="bundles.${i}.items.${j}.cut">${Object.keys(CUTS).map((c) => `<option value="${c}" ${c === it.cut ? 'selected' : ''}>${CUTS[c]}</option>`).join('')}</select></div></div>`).join('')}
-        <div class="row"><button class="btn ghost sm" data-a="bItemAdd" data-v="${i}">+ Mahsulot</button><button class="btn ghost sm" style="color:#8C1F2E" data-a="bDel" data-v="${i}">To‘plamni o‘chirish</button></div></div>`).join('')}
+        <div class="row"><button class="btn ghost sm" data-a="bItemAdd" data-v="${i}">+ Mahsulot</button><button class="btn ghost sm" style="color:var(--alert)" data-a="bDel" data-v="${i}">To‘plamni o‘chirish</button></div></div>`).join('')}
       <button class="btn ghost sm" data-a="bAdd">+ To‘plam</button></div>`; },
   legal: () => { const s = S.settings; return `<div class="box"><h3>Oferta va maxfiylik</h3><div class="hint">Bo‘sh qoldirilsa, ilovadagi namuna matn ko‘rsatiladi. Yakuniy matnni yurist bilan tasdiqlang.</div>${ta('legal.offer_uz', 'Oferta (uz)')}${ta('legal.offer_ru', 'Oferta (ru)')}${ta('legal.privacy_uz', 'Maxfiylik (uz)')}${ta('legal.privacy_ru', 'Maxfiylik (ru)')}</div>`; }
 };
 
 function PRODUCTS_LIST() {
-  return S.products.map((p, i) => `<details class="prodc" ${p._new ? 'open' : ''}><summary><span class="ph">${p.photo ? `<img src="/api/photo?id=${encodeURIComponent(p.photo)}" alt="">` : '<span style="font-size:22px">📷</span>'}</span>
+  return S.products.map((p, i) => `<details class="prodc" ${p._new ? 'open' : ''}><summary><span class="ph">${p.photo ? `<img src="/api/photo?id=${encodeURIComponent(p.photo)}" alt="">` : aic('cam', 22)}</span>
       <span class="pm"><b>${esc(p.name_uz || 'Yangi mahsulot')}</b><span class="sub">${fmt(p.price)} so‘m/kg · ${p.stock === 'tugadi' ? 'tugadi' : p.stock === 'kam' ? 'kam qoldi' : 'bor'}${p.active === false ? ' · yashirilgan' : ''}</span></span>${CHEV}</summary>
     <div class="col" style="margin-top:12px">
-      <label class="btn ghost sm" style="cursor:pointer">📷 Rasm ${p.photo ? 'almashtirish' : 'yuklash'}<input type="file" accept="image/*" class="sr" data-change="pphoto" data-i="${i}"></label>
+      <label class="btn ghost sm" style="cursor:pointer">${aic('cam')} Rasm ${p.photo ? 'almashtirish' : 'yuklash'}<input type="file" accept="image/*" class="sr" data-change="pphoto" data-i="${i}"></label>
       <div class="seg">${[['bor', 'Bor'], ['kam', 'Kam qoldi'], ['tugadi', 'Tugadi']].map(([v, l]) => `<button class="${p.stock === v ? 'on' : ''}" data-a="stock" data-i="${i}" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="f2"><div class="fld"><label>Narx, so‘m/kg</label><input class="input num" inputmode="numeric" data-p="${i}.price" data-t="num" value="${p.price || ''}"></div>
         <div class="fld"><label>Tannarx, so‘m/kg (foyda uchun)</label><input class="input num" inputmode="numeric" data-p="${i}.cost_price" data-t="num" value="${p.cost_price || ''}"></div></div>
@@ -315,7 +330,7 @@ function VIEW_POST() {
     const tp = S.settings.todayPost || {};
     return `<div class="box"><h3>Bugungi go‘sht</h3><div class="hint">Rasm va qisqa matn ilovaning bosh sahifasida bugun ko‘rinadi. Xohlasangiz, barcha mijozlarga ham yuboriladi.</div>
       ${S.post.photo ? `<img src="${S.post.photo}" alt="" style="width:100%;border-radius:14px;max-height:280px;object-fit:cover">` : tp.photo ? `<img src="/api/photo?id=${encodeURIComponent(tp.photo)}" alt="" style="width:100%;border-radius:14px;max-height:280px;object-fit:cover">` : ''}
-      <label class="btn ghost sm" style="cursor:pointer">📷 Rasm tanlash<input type="file" accept="image/*" class="sr" data-change="postPhoto"></label>
+      <label class="btn ghost sm" style="cursor:pointer">${aic('cam')} Rasm tanlash<input type="file" accept="image/*" class="sr" data-change="postPhoto"></label>
       <div class="fld"><label>Matn</label><textarea class="input" data-post="text" placeholder="Masalan: Bugun yosh buqa so‘yildi, son juda yumshoq">${esc(S.post.text || tp.text || '')}</textarea></div>
       <div class="sw-row"><span>Hammaga Telegram orqali yuborish</span><button class="toggle ${S.post.broadcast ? 'on' : ''}" data-a="postBc" aria-label="Hammaga yuborish"></button></div>
       <button class="btn red w" data-a="postSave">${S.post.broadcast ? 'Joylash va yuborish' : 'Ilovaga joylash'}</button>
@@ -325,7 +340,7 @@ function VIEW_ANNOUNCE() {
   const a = S.ann;
   if (!a) { loadAnn(); return '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>'; }
   return `<div class="box"><h3>v${esc(a.latest.version)} · ${esc(a.latest.date)}</h3>
-      <div class="sub">${a.done ? `✅ ${a.sent} ta mijozga yuborilgan` : a.sent ? `Yuborilmoqda: ${a.sent} / ${a.audience}` : `Hali yuborilmagan · ${a.pending} ta mijoz oladi`}</div>
+      <div class="sub">${a.done ? `${a.sent} ta mijozga yuborilgan` : a.sent ? `Yuborilmoqda: ${a.sent} / ${a.audience}` : `Hali yuborilmagan · ${a.pending} ta mijoz oladi`}</div>
       <div class="tgprev">${a.preview.replace(/\n/g, '<br>')}<div class="tgbtn">🥩 Ochish</div></div>
       ${tg('announce.enabled', 'Yangi versiya chiqqanda avtomatik yuborish')}
       ${!a.done ? `<button class="btn red w" data-a="annSend">Hozir yuborish</button>` : ''}
@@ -356,19 +371,19 @@ function renderSheet() {
       const u = c.user, done = c.orders.filter((x) => x.status === 'done');
       body = `${head(esc(u.name || 'Mijoz'))}
         <div class="cinfo">${phoneLink(u.phone)}${u.username ? ` · <a href="https://t.me/${esc(u.username)}" target="_blank" rel="noopener">@${esc(u.username)}</a>` : ''}<br>
-          ${u.registered ? '✅ Ro‘yxatdan o‘tgan' : '◻️ Ro‘yxatdan o‘tmagan'} · ${dateUz(u.created_at)} dan beri${u.blocked ? '<br><b style="color:#8C1F2E">🚫 Bloklangan</b>' : ''}</div>
-        ${(u.addresses || []).map((a) => `<div class="sub">📍 ${esc(a.text || '')}${a.note ? ', ' + esc(a.note) : ''}${a.lat ? ` · <a href="https://maps.google.com/?q=${a.lat},${a.lng}" target="_blank" rel="noopener">xarita</a>` : ''}</div>`).join('')}
+          ${u.registered ? 'Ro‘yxatdan o‘tgan' : 'Ro‘yxatdan o‘tmagan'} · ${dateUz(u.created_at)} dan beri${u.blocked ? '<br><b style="color:var(--alert)">🚫 Bloklangan</b>' : ''}</div>
+        ${(u.addresses || []).map((a) => `<div class="sub">${aic('pin', 15)} ${esc(a.text || '')}${a.note ? ', ' + esc(a.note) : ''}${a.lat ? ` · <a href="https://maps.google.com/?q=${a.lat},${a.lng}" target="_blank" rel="noopener">xarita</a>` : ''}</div>`).join('')}
         <div class="kpis k3"><div class="kpi"><span>Bajarilgan</span><b>${done.length}</b></div><div class="kpi"><span>Sarflagan</span><b class="num">${fmt(done.reduce((s2, x) => s2 + (x.final_total || x.total), 0))}</b></div><div class="kpi"><span>Bonus</span><b class="num">${fmt(u.bonus)}</b></div>
           <div class="kpi"><span>Sodiqlik</span><b>${kgT(Math.round((u.loyal_kg || 0) * 10) / 10)} kg</b></div><div class="kpi"><span>Sovg‘a</span><b>${u.gifts || 0}</b></div><div class="kpi"><span>Kelmagan</span><b>${u.no_shows || 0}</b></div></div>
         <div class="fld"><label>Mijozga xabar</label><textarea class="input" data-m="text" placeholder="Masalan: Bugun yangi go‘sht keldi">${esc(sh.text || '')}</textarea></div>
-        <div class="row"><button class="btn bordo" style="flex:1" data-a="custMsg">Yuborish</button>${u.blocked ? `<button class="btn ghost" data-a="block" data-u="${u.id}" data-v="0">Blokdan chiqarish</button>` : `<button class="btn ghost" style="color:#8C1F2E" data-a="block" data-u="${u.id}" data-v="1">🚫 Bloklash</button>`}</div>
+        <div class="row"><button class="btn bordo" style="flex:1" data-a="custMsg">Yuborish</button>${u.blocked ? `<button class="btn ghost" data-a="block" data-u="${u.id}" data-v="0">Blokdan chiqarish</button>` : `<button class="btn ghost" style="color:var(--alert)" data-a="block" data-u="${u.id}" data-v="1">Bloklash</button>`}</div>
         <div class="sec-t">Buyurtmalar tarixi</div>${c.orders.length ? c.orders.map(orderRow).join('') : '<div class="hint">Hali buyurtma yo‘q</div>'}`;
     }
   } else if (sh.type === 'weigh') {
     const ord = findOrder(sh.id);
     body = `${head('#' + sh.id + ' — tortish')}
       ${ord.items.map((i, j) => `<div class="fld"><label>${esc(i.name_uz)} · buyurtma ${kgT(i.kg)} kg · ${CUTS[i.cut] || ''}</label><input class="input num" inputmode="decimal" data-w="${j}" value="${esc(sh.kgs[j])}" ${j === 0 ? 'autofocus' : ''}></div>`).join('')}
-      <label class="btn ghost w" style="cursor:pointer">📷 ${sh.photo ? 'Tarozi rasmi tanlandi ✓' : 'Tarozi rasmini qo‘shish'}<input type="file" accept="image/*" capture="environment" class="sr" data-change="wphoto"></label>
+      <label class="btn ghost w" style="cursor:pointer">${aic('cam')} ${sh.photo ? 'Tarozi rasmi tanlandi ✓' : 'Tarozi rasmini qo‘shish'}<input type="file" accept="image/*" capture="environment" class="sr" data-change="wphoto"></label>
       <div class="note">Mijoz ${ord.tolerance ? `±${S.settings.tolerancePercent}% gacha farqqa rozi` : 'har qanday farqni tasdiqlashi kerak'}. Yangi summa avtomatik hisoblanadi, kelishilgan chegirma saqlanadi.</div>
       <button class="btn red w" data-a="weighSave" ${sh.sending ? 'disabled' : ''}>${sh.sending ? 'Yuborilmoqda…' : 'Saqlash va mijozga yuborish'}</button>`;
   } else if (sh.type === 'msg') {
@@ -536,10 +551,10 @@ function printReceipt(o) {
   if (!box.parentNode) document.body.appendChild(box);
   const total = o.final_total || o.total, due = Math.max(0, total - (o.deposit_paid || 0));
   box.innerHTML = `<div class="rc"><div class="c"><b style="font-size:18px">${esc(sh.name || '')}</b><br>${[real(sh.bazaar) ? esc(sh.bazaar) : '', real(sh.stall) ? esc(sh.stall) : '', real(sh.phone) ? esc(sh.phone) : ''].filter(Boolean).join(' · ')}</div>
-    <div class="big">#${o.id}</div><div class="c">${dateUz(d)} ${timeUz(d)}${o.scheduled ? ` · 📅 ${esc(o.scheduled)}` : ''}</div><hr>
+    <div class="big">#${o.id}</div><div class="c">${dateUz(d)} ${timeUz(d)}${o.scheduled ? ` · ${esc(o.scheduled)}` : ''}</div><hr>
     <div><b>${esc(o.name || '')}</b> ${esc(o.phone || '')}</div>${o.mode === 'yetkazish' && o.address ? `<div>${esc(o.address.text || '')}${o.address.note ? ', ' + esc(o.address.note) : ''}</div>` : '<div>Rastadan olib ketadi</div>'}<hr>
-    ${o.items.map((i) => `<div class="ln"><span>${i.gift ? '🎁 ' : ''}${esc(i.name_uz)}, ${esc((CUTS[i.cut] || '').toLowerCase())}${i.nofat ? ', yog‘siz' : ''}<br>${kgT(i.actualKg != null ? i.actualKg : i.kg)} kg${i.actualKg != null ? '' : ' (buyurtma)'}</span><span>${fmt(i.actualSum != null ? i.actualSum : i.sum)}</span></div>`).join('')}<hr>
+    ${o.items.map((i) => `<div class="ln"><span>${i.gift ? '(sovg‘a) ' : ''}${esc(i.name_uz)}, ${esc((CUTS[i.cut] || '').toLowerCase())}${i.nofat ? ', yog‘siz' : ''}<br>${kgT(i.actualKg != null ? i.actualKg : i.kg)} kg${i.actualKg != null ? '' : ' (buyurtma)'}</span><span>${fmt(i.actualSum != null ? i.actualSum : i.sum)}</span></div>`).join('')}<hr>
     ${o.extras ? `<div class="ln"><span>Xizmat</span><span>${fmt(o.extras)}</span></div>` : ''}${o.fee ? `<div class="ln"><span>Yetkazish</span><span>${fmt(o.fee)}</span></div>` : ''}${o.bonus_used ? `<div class="ln"><span>Bonus</span><span>−${fmt(o.bonus_used)}</span></div>` : ''}${o.deposit_paid ? `<div class="ln"><span>Zaklad</span><span>−${fmt(o.deposit_paid)}</span></div>` : ''}
-    <div class="ln tot"><span>${o.paid ? 'TO‘LANGAN' : 'TO‘LASH'}</span><span>${fmt(o.paid ? total : due)} so‘m</span></div>${o.comment ? `<hr><div>💬 ${esc(o.comment)}</div>` : ''}<hr><div class="c">Rahmat! Yoqimli ishtaha.</div></div>`;
+    <div class="ln tot"><span>${o.paid ? 'TO‘LANGAN' : 'TO‘LASH'}</span><span>${fmt(o.paid ? total : due)} so‘m</span></div>${o.comment ? `<hr><div>Izoh: ${esc(o.comment)}</div>` : ''}<hr><div class="c">Rahmat! Yoqimli ishtaha.</div></div>`;
   window.print();
 }

@@ -135,3 +135,12 @@ Mijozlar sezadigan yangilik chiqarganda `lib/changelog.js` faylining boshiga yan
 ## Savdolashish qanday ishlaydi
 
 Qassob har bir mijoz va savat uchun o‘zining eng past narxini belgilaydi (do‘kon chegarasi ichida): katta buyurtma, doimiy mijoz, yopilishga oz qolgan vaqt va rastada go‘sht ko‘pligi chegirmani oshiradi; go‘sht kam qolganda kamaytiradi. U birdan tushmaydi: avval farqning yarmicha, keyin uchdan biricha yon beradi, so‘ng «oxirgi narx» deydi. Narxlar yaxlit (213 000, 1 050 000), javoblar har xil va bir suhbatda takrorlanmaydi, ozgina farqqa «mayli» deydi. Natijalar mijoz, kun va savatga bog‘langan — ilovani qayta ochib, yaxshiroq narx «ovlab» bo‘lmaydi. Buyurtmada faqat serverda kelishilgan narx ishlatiladi (`lib/haggle.js`).
+
+## Dizayn ("Rasta")
+
+- Fon — rastadagi kafel kabi och kulrang, kartalar oq. Faqat bitta asosiy rang: bordo (asosiy tugma, tanlangan bo‘lim, fokus). Qizil faqat ogohlantirish uchun.
+- Bosh sahifadagi LED narx taxtasi — ilovadagi yagona qora narsa.
+- Mahsulot rasmi bo‘lmasa, qassobxona sxemasi chiqadi: mol tasviri, sotilayotgan qismi bordo bilan bo‘yalgan (son, bo‘yin, qovurg‘a, suyak…). Rasm yuklansa, rasm ko‘rinadi.
+- Shrift: Geologica (lotin va kirill), narx taxtasi uchun Share Tech Mono. Ikkalasi `public/fonts/` ichida, Google’ga so‘rov ketmaydi. Litsenziya: SIL OFL (fayllar o‘sha papkada).
+- Pastki menyu doim yozuvli (Bosh, Katalog, Savat, Profil) — keksa mijozlar ham adashmaydi.
+- Emoji o‘rniga bir xil chiziqli ikonkalar (qassob panelida ham).

@@ -434,7 +434,7 @@ function checklist(s, products) {
     { ok: real(s.shop.bazaar) && real(s.shop.stall), t: 'Bozor nomi va rasta raqami', hint: 'Sozlamalar → Do‘kon' },
     { ok: real(s.shop.phone), t: 'Do‘kon telefoni', hint: 'Sozlamalar → Do‘kon' },
     { ok: s.shop.lat != null && s.shop.lng != null && Number(s.shop.lat) !== 0, t: 'Rasta joylashuvi (yetkazish narxi uchun)', hint: 'Sozlamalar → «Rastadaman»' },
-    { ok: active.length > 0 && active.every((p) => p.photo), t: 'Har bir mahsulot rasmi', hint: 'Mahsulotlar → 📷' },
+    { ok: active.length > 0 && active.every((p) => p.photo), t: 'Har bir mahsulot rasmi', hint: 'Mahsulotlar → Rasm yuklash. Rasm bo‘lmasa, ilovada mol sxemasi ko‘rinadi', optional: true },
     { ok: active.length > 0 && active.every((p) => Number(p.price) > 0), t: 'Haqiqiy narxlar', hint: 'Mahsulotlar → Narx' },
     { ok: !!PAY_TOKEN, t: 'Karta to‘lovi (Click yoki Payme)', hint: 'BotFather → Payments, tokenni Vercel’ga PAYMENT_PROVIDER_TOKEN', optional: true },
     { ok: !!process.env.CRON_SECRET, t: 'CRON_SECRET', hint: 'Vercel → Environment Variables', optional: true },
