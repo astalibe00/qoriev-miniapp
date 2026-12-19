@@ -136,15 +136,14 @@ Mijozlar sezadigan yangilik chiqarganda `lib/changelog.js` faylining boshiga yan
 
 Qassob har bir mijoz va savat uchun o‘zining eng past narxini belgilaydi (do‘kon chegarasi ichida): katta buyurtma, doimiy mijoz, yopilishga oz qolgan vaqt va rastada go‘sht ko‘pligi chegirmani oshiradi; go‘sht kam qolganda kamaytiradi. U birdan tushmaydi: avval farqning yarmicha, keyin uchdan biricha yon beradi, so‘ng «oxirgi narx» deydi. Narxlar yaxlit (213 000, 1 050 000), javoblar har xil va bir suhbatda takrorlanmaydi, ozgina farqqa «mayli» deydi. Natijalar mijoz, kun va savatga bog‘langan — ilovani qayta ochib, yaxshiroq narx «ovlab» bo‘lmaydi. Buyurtmada faqat serverda kelishilgan narx ishlatiladi (`lib/haggle.js`).
 
-## Dizayn: qora sarlavha va oq varaq
+## Dizayn: namuna asosida (to‘lov ilovasi uslubi)
 
-Egasi bergan namuna videosi asosida (batafsil: `docs/adr-002-ui-layout.md`).
+Batafsil: `docs/adr-002-ui-layout.md`.
 
-- Har ekranning tepasi qora, unda bitta katta raqam: savat summasi, bugungi narx, buyurtma holati yoki to‘lov summasi. Pastdagi oq varaq tepaga chiqib turadi.
-- Har bo‘lakning o‘z rangi bor: son — marjon, bo‘yin — sariq, qovurg‘a — pushti, suyak — yalpiz, to‘plamlar — havorang. Kartalarda mol sxemasi turadi, sotilayotgan qismi qora rangda.
-- Kilogramm katta klaviaturada teriladi. "½" tugmasi yarim kilo qo‘shadi, "−0,5 / +0,5 / ×2" ham bor. Ilovadan eng ko‘pi 100 kg olinadi.
-- Savdolashganda o‘z narxingiz ham klaviaturada teriladi (savatdagi "O‘z narxingizni ayting" tugmasi).
-- Buyurtma "o‘ngga suring" bilan yuboriladi, keyin to‘liq yashil "yuborildi" ekrani chiqadi.
-- Pastki menyu — qora "kapsula", tanlangan bo‘lim oq.
-- Shrift: Geologica (lotin va kirill), taymer uchun Share Tech Mono. Ikkalasi `public/fonts/` ichida, litsenziyasi SIL OFL.
-- Emoji o‘rniga bir xil chiziqli ikonkalar ishlatiladi (qassob panelida ham).
+- **Bosh:** katta raqam — savat summasi. Uning ostida "Buyurtma" va "Ovoz bilan" tugmalari, bu oydagi xaridlar, oq varaqda esa bugungi narxlar (chap tugma bilan buyurtmalarga almashadi).
+- **Mahsulotlar:** dumaloq mahsulotlar ro‘yxati, pastida "Hammasi / To‘plamlar". Mahsulotga bossangiz, kilo terish varag‘i ochiladi.
+- **Kilo terish:** "Kilo" yoki "Summa" tanlanadi, kalkulyatorda + − × ÷ bor. Qiymat tarozining 0,5 kg qadamiga yaxlitlanadi. O‘ngga sursangiz, mahsulot savatga tushadi va yashil ekran chiqadi.
+- **Savat:** har bir mahsulot rangli karta: −/+/o‘chirish tugmalari va "yog‘siz" (suyakda "arra") tumbleri. "Qassob bilan savdolashing" varag‘ida suhbat va "O‘z narxim" klaviaturasi bor.
+- **Rasmiylashtirish:** yuqorida "Yetkazish / Olib ketaman", katta jami summa, o‘ngga surib buyurtma beriladi, keyin yashil ekran chiqadi.
+- **Menyu:** pastda 3 ta tugma (Mahsulotlar · Bosh · Savat). Profil — chap yuqoridagi avatar, buyurtmalar — qo‘ng‘iroqcha.
+- **Shriftlar:** Onest va Share Tech Mono, ikkalasi `public/fonts/` ichida (SIL OFL).
