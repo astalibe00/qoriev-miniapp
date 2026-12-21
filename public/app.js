@@ -2,11 +2,11 @@
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
   S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat
-} from './core.js?v=20261221b';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261221b';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261221b';
-import { RECIPES } from './recipes.js?v=20261221b';
-import { page, screenHtml, blocked } from './screens.js?v=20261221b';
+} from './core.js?v=20261221c';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261221c';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261221c';
+import { RECIPES } from './recipes.js?v=20261221c';
+import { page, screenHtml, blocked } from './screens.js?v=20261221c';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -489,6 +489,12 @@ document.addEventListener('change', async (e) => {
   if (k === 'date') { requestQuote(true); if (el.value) pickedBack(); }
   if (k === 'photo' && el.files && el.files[0]) { try { const ph = await compress(el.files[0]); if (S.sheet) S.sheet.photo = ph; draw(); } catch (er) { toast(t('Rasm ochilmadi', 'Фото не открылось')); } }
 });
+// a photo that Telegram no longer gives: the drawn meat stands in for it, never an empty frame
+document.addEventListener('error', (e) => {
+  const src = (e.target && e.target.tagName === 'IMG' && e.target.getAttribute('src')) || ''; if (!src.startsWith('/api/photo?id=')) return;
+  const id = decodeURIComponent(src.slice(14)), lost = S.products.filter((p) => p.photo === id);
+  if (lost.length) { for (const p of lost) p.photo = ''; draw(); } else e.target.style.display = 'none';
+}, true);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter) { e.preventDefault(); A[e.target.dataset.enter](e.target, e); }
   if (e.key === 'Escape') back();

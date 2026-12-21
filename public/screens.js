@@ -3,8 +3,8 @@ import {
   S, TG, TABS, isTab, store, t, esc, fmt, som, num, kgT, low, real, noEmoji, dateT, ymdT, hhmm, weekdays, clock, now, plusDays, evening, slots, slotText,
   P, pname, cutName, isSaw, isOut, unitPrice, pic, bundlePic, itemSub, itemLine, bundleSum, estimate, giftBone, checkoutItems, quoteNow, activeOrders, orderOf, phoneOf, weddingKg, padState, photoUrl,
   stageNames, stageNotes, statusWord, orderSum, dueOf, favs, favAt, cookMeat
-} from './core.js?v=20261221b';
-import { RECIPES } from './recipes.js?v=20261221b';
+} from './core.js?v=20261221c';
+import { RECIPES } from './recipes.js?v=20261221c';
 
 /* ---------- building blocks ---------- */
 const I = {
