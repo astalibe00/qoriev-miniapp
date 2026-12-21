@@ -115,6 +115,17 @@ await msg(9, { text: "2 kilo son yog'siz, 1 kilo suyak arralab" });
 m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart='), 'text order → cart link');
 await msg(10, { text: '/admin' });
 m3 = await last3(); ok(m3.body.text.includes('faqat qassob'), '/admin denied to customer');
+// registration inside the app (public/app.js): same data, one step
+const UNEW = { id: 3500, first_name: 'Yangi' };
+r = await call(UNEW, 'boot'); ok(!r.data.user.registered && !r.data.user.phone, 'new customer is not registered yet');
+r = await call(UNEW, 'register', { name: ' 1 ', phone: '+998901234567' }); ok(r.status === 400 && r.code === 'name', 'app registration: name needed', r);
+r = await call(UNEW, 'register', { name: 'Zilola', phone: '12' }); ok(r.status === 400 && r.code === 'phone', 'app registration: phone needed', r);
+await bot({ update_id: 900, message: { message_id: 900, chat: { id: 3500, type: 'private' }, from: UNEW, text: '/start' } });
+r = await call(UNEW, 'register', { name: '  Zilola   opa ', phone: '+998 90 123-45-67', address: near });
+ok(r.ok && r.data.registered && r.data.name === 'Zilola opa' && r.data.phone === '+998901234567' && r.data.addresses[0].lat === near.lat && !r.data.reg_step, 'app registration saves everything', r);
+ok((await log()).some((x) => x.method === 'sendMessage' && x.body.chat_id === 3500 && x.body.reply_markup && x.body.reply_markup.remove_keyboard), 'unfinished registration in the chat is closed');
+r = await call(UNEW, 'boot'); ok(r.data.user.registered && r.data.user.name === 'Zilola opa', 'the app opens as registered next time');
+r = await call(UNEW, 'register', { name: 'Zilola opa', phone: '+998901234567' }); ok(r.data.addresses.length === 1, 'changing the name keeps the addresses', r.data);
 await msg(11, { text: '/royxat' });
 m3 = await last3(); ok(m3.body.reply_markup.keyboard[0][0].request_contact, '/royxat starts re-registration');
 await msg(12, { text: '+998 93 555 44 33' }); await msg(13, { text: 'Dilshod aka' }); await msg(14, { text: 'Chilonzor 9-kvartal, 12-uy' });

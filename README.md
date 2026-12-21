@@ -5,7 +5,8 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 ## Ichida nima bor
 
 **Mijoz ilovasi** (`public/index.html`):
-- **Asosiy sahifalar.** Bosh, Katalog, Buyurtmalar va Profil. Bo‘limlar orasida svayp bilan o‘tiladi, pastda doim navbar turadi.
+- **Asosiy sahifalar.** Bosh, Katalog, Savat, Buyurtma va Profil. Bo‘limlar orasida svayp bilan o‘tiladi. Telefonning "orqaga" harakati oldingi ekranga qaytaradi, ilova faqat bosh sahifadan yopiladi.
+- **Tanishtiruv.** Faqat yangi mijozga bir marta chiqadi. Ro‘yxatdan o‘tganlar to‘g‘ri bosh sahifaga tushadi.
 - **Savat.** Bir nechta mahsulot qo‘shish mumkin. 5 kg dan ulgurji narx o‘zi qo‘yiladi.
 - **Savdolashish.** Qassobning eng past narxi faqat serverda turadi, mijoz uni ko‘rmaydi.
 - **Xizmatlar va sovg‘a.** Yog‘siz qilish 10 000 so‘m, suyakni arralash 5 000 so‘m (arralash faqat suyak sotib olinsa). 8 kg dan ko‘p go‘sht olinsa, sovg‘a suyak beriladi.
@@ -78,7 +79,7 @@ Tayyor. Mijozlar botni ochib, «Buyurtma» tugmasini bosadi.
 > BotFather’da Mini App’ni `/newapp` orqali ham qo‘shsangiz (URL — Vercel manzili), `t.me/BOT/app` havolasi ishlaydi. Bu ixtiyoriy.
 
 ## Texnik
-- Frontend: oddiy HTML/CSS/JS (build yo‘q), `public/`.
+- Frontend: oddiy HTML/CSS/JS (build yo‘q), `public/`: `app.js` (amallar), `screens.js` (ekranlar), `fx.js` (chizish va animatsiya), `nav.js` (orqaga va svayp), `core.js` (holat va hisob), `shop.css`. Qassob paneli alohida: `admin.*`, `app.css`.
 - Backend: Vercel Serverless Functions (Node 20+), `api/`. Mantiq: `lib/logic.js` (narx, savdolashish, yetkazish, bonus, vazn farqi, matnni tushunish).
 - Ma’lumotlar bazasi: istalgan Postgres — Supabase, Neon yoki boshqa. Jadvallar birinchi so‘rovda o‘zi yaratiladi. `/setup.html` baza ulanganini yoki xatoni ko‘rsatadi.
 - Rasmlar Telegram’ning o‘zida saqlanadi (birinchi admin chatiga jim yuboriladi), `/api/photo` orqali token ko‘rsatilmasdan ko‘rsatiladi.
@@ -136,14 +137,14 @@ Mijozlar sezadigan yangilik chiqarganda `lib/changelog.js` faylining boshiga yan
 
 Qassob har bir mijoz va savat uchun o‘zining eng past narxini belgilaydi (do‘kon chegarasi ichida): katta buyurtma, doimiy mijoz, yopilishga oz qolgan vaqt va rastada go‘sht ko‘pligi chegirmani oshiradi; go‘sht kam qolganda kamaytiradi. U birdan tushmaydi: avval farqning yarmicha, keyin uchdan biricha yon beradi, so‘ng «oxirgi narx» deydi. Narxlar yaxlit (213 000, 1 050 000), javoblar har xil va bir suhbatda takrorlanmaydi, ozgina farqqa «mayli» deydi. Natijalar mijoz, kun va savatga bog‘langan — ilovani qayta ochib, yaxshiroq narx «ovlab» bo‘lmaydi. Buyurtmada faqat serverda kelishilgan narx ishlatiladi (`lib/haggle.js`).
 
-## Dizayn: namuna asosida (to‘lov ilovasi uslubi)
+## Dizayn: oq-qora do‘kon
 
-Batafsil: `docs/adr-002-ui-layout.md`.
+Batafsil: `docs/adr-003-ui-monochrome.md`.
 
-- **Bosh:** katta raqam — savat summasi. Uning ostida "Buyurtma" va "Ovoz bilan" tugmalari, bu oydagi xaridlar, oq varaqda esa bugungi narxlar (chap tugma bilan buyurtmalarga almashadi).
-- **Mahsulotlar:** dumaloq mahsulotlar ro‘yxati, pastida "Hammasi / To‘plamlar". Mahsulotga bossangiz, kilo terish varag‘i ochiladi.
-- **Kilo terish:** "Kilo" yoki "Summa" tanlanadi, kalkulyatorda + − × ÷ bor. Qiymat tarozining 0,5 kg qadamiga yaxlitlanadi. O‘ngga sursangiz, mahsulot savatga tushadi va yashil ekran chiqadi.
-- **Savat:** har bir mahsulot rangli karta: −/+/o‘chirish tugmalari va "yog‘siz" (suyakda "arra") tumbleri. "Qassob bilan savdolashing" varag‘ida suhbat va "O‘z narxim" klaviaturasi bor.
-- **Rasmiylashtirish:** yuqorida "Yetkazish / Olib ketaman", katta jami summa, o‘ngga surib buyurtma beriladi, keyin yashil ekran chiqadi.
-- **Menyu:** pastda 3 ta tugma (Mahsulotlar · Bosh · Savat). Profil — chap yuqoridagi avatar, buyurtmalar — qo‘ng‘iroqcha.
-- **Shriftlar:** Onest va Share Tech Mono, ikkalasi `public/fonts/` ichida (SIL OFL).
+- **Uslub:** oq-qora, rangni faqat go‘sht rasmi beradi. Mahsulotga o‘z rasmingizni yuklasangiz, ilovada o‘sha chiqadi.
+- **Bosh:** qidiruv, faol buyurtma, takliflar, 8 ta tezkor tugma, bugungi narxlar.
+- **Mahsulot:** kesish turi (rasm ham o‘zgaradi), yog‘siz, miqdor. Kilo ustiga bosilsa, kilo yoki summani raqamda yozish mumkin.
+- **Savat:** qatorga bossangiz, tahrirlash ochiladi. "Qassob bilan savdolashing" — suhbat va "O‘z narxim".
+- **Kuzatish va chek:** bosqichlar, tarozi rasmi, to‘lov, baho; chekni ulashish mumkin.
+- **Menyu:** Bosh · Katalog · Savat · Buyurtma · Profil.
+- **Shriftlar:** Onest (Share Tech Mono faqat panelda), ikkalasi `public/fonts/` ichida (SIL OFL).

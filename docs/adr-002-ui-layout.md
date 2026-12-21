@@ -1,6 +1,6 @@
 # ADR-002: Ilova ko‘rinishi — qora sarlavha, oq varaq, raqam klaviaturasi
 
-**Holat:** Qabul qilingan
+**Holat:** Bekor qilingan, o‘rniga ADR-003
 **Sana:** 2026-12-19
 **Qaror qildi:** Alisher (egasi), Claude
 

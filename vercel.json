@@ -37,6 +37,15 @@
       ]
     },
     {
+      "source": "/(img|fonts|vendor)/(.*)",
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=604800, stale-while-revalidate=2592000"
+        }
+      ]
+    },
+    {
       "source": "/(.*)\\.(js|css|html)",
       "headers": [
         {

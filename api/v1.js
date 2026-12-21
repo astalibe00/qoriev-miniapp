@@ -151,6 +151,18 @@ const actions = {
       addresses = ${JSON.stringify(sanitizeAddresses(b.addresses))}::jsonb WHERE id = ${ctx.user.id} RETURNING *`;
     return userOut(rows[0]);
   },
+  // Name, phone and address in one step, right in the app: the same data the bot asks for (lib/register.js).
+  // Also used later to change them. A half-finished registration in the chat is closed, with its keyboard.
+  async register(ctx, b) {
+    const name = str(b.name, 200).replace(/\s+/g, ' ').trim().slice(0, 40), phone = cleanPhone(b.phone);
+    if (name.length < 2 || !/\p{L}/u.test(name)) throw new UserError('name', 'Ismingizni harflar bilan yozing');
+    if (!phone) throw new UserError('phone', 'Telefon raqamingizni to‘g‘ri kiriting');
+    const [addr] = b.address ? sanitizeAddresses([b.address]) : [];
+    const list = addr ? sanitizeAddresses([addr, ...(ctx.user.addresses || []).filter((a) => a.text !== addr.text)]) : ctx.user.addresses || [];
+    const rows = await sql`UPDATE qv_users SET name = ${name}, phone = ${phone}, addresses = ${JSON.stringify(list)}::jsonb, registered = true, reg_step = NULL WHERE id = ${ctx.user.id} RETURNING *`;
+    if (ctx.user.reg_step) await tgSafe('sendMessage', { chat_id: ctx.user.id, text: ctx.user.lang === 'ru' ? '✅ Готово, вы зарегистрированы.' : '✅ Tayyor, ro‘yxatdan o‘tdingiz.', reply_markup: { remove_keyboard: true } });
+    return userOut(rows[0]);
+  },
   async subSave(ctx, b) {
     const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
     if (!items.length) throw new UserError('empty', 'Mahsulot tanlang');
