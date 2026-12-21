@@ -3,6 +3,7 @@ import { announceStep } from '../lib/announce.js';
 import { closeStale } from '../lib/orders.js';
 import { sendBackup } from '../lib/backup.js';
 import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
+import { runJobs } from '../lib/jobs.js';
 import { encodeCart, localNow, CUTS } from '../lib/logic.js';
 
 // Runs every morning (vercel.json): weekly reminders and the optional Friday reminder.
@@ -15,6 +16,7 @@ export default async function handler(req, res) {
   await ensureDb();
   const base = appUrl(req), now = localNow();
   const job = String((req.query && req.query.job) || new URL(req.url, 'http://x').searchParams.get('job') || 'daily');
+  if (job === 'tick') return res.status(200).json({ ok: true, ...(await runJobs(base)) });
   if (job === 'evening') return res.status(200).json(await eveningAlert(base, now));
   const closed = await closeStale(base, 50);
   const products = Object.fromEntries((await getProducts()).map((p) => [p.id, p]));

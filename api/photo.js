@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   try {
     const f = await tg('getFile', { file_id: id });
     // only pictures: a document file_id must never be served as a page from our domain
-    if (!/^photos\/[\w.-]+\.(jpe?g|png|webp)$/i.test(String(f.file_path || '')) || Number(f.file_size) > 8 * 1024 * 1024) return res.status(404).end();
+    if (!/^(?:photos|thumbnails|video_thumbnails)\/[\w.-]+\.(jpe?g|png|webp)$/i.test(String(f.file_path || '')) || Number(f.file_size) > 8 * 1024 * 1024) return res.status(404).end();
     const r = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${f.file_path}`);
     if (!r.ok) return res.status(404).end();
     const buf = Buffer.from(await r.arrayBuffer());

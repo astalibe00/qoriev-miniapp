@@ -6,6 +6,9 @@ import { parseOrderText, encodeCart, CUTS, localNow } from '../lib/logic.js';
 import { adminText, adminKeyboard, notifyAdminsText, fmt } from '../lib/notify.js';
 import { startRegistration, handleRegistration } from '../lib/register.js';
 import { announceSoon } from '../lib/announce.js';
+import { jobsSoon } from '../lib/jobs.js';
+import { setReview } from '../lib/reviews.js';
+import { dayReport, reportText } from '../lib/report.js';
 import { esc } from '../lib/esc.js';
 
 export const config = { maxDuration: 30 };
@@ -48,6 +51,7 @@ async function onMessage(m, base) {
     let url = base, label = ru ? '🥩 Открыть магазин' : '🥩 Do‘konni ochish';
     if (/^g_[A-Z0-9]+$/i.test(param)) { url = base + '/?g=' + param.slice(2).toUpperCase(); label = ru ? '👥 Открыть общий заказ' : '👥 Guruh buyurtmasini ochish'; }
     else if (/^o_\d+$/.test(param)) url = base + '/?o=' + param.slice(2);
+    else if (/^p_[A-Z0-9]{3,20}$/i.test(param)) { url = base + '/?p=' + param.slice(2).toUpperCase(); label = ru ? '🏷 Открыть с промокодом' : '🏷 Promokod bilan ochish'; }
     const s = await getSettings();
     return reply(chatId, ru
       ? `Ассалому алейкум! Это <b>${esc(s.shop.name)}</b> — говядина${real(s.shop.bazaar) ? ' с рынка ' + esc(s.shop.bazaar) : ' с рынка'}.\n\nТоргуйтесь как на базаре, выбирайте нарезку, а мы доставим.\n\nМожно просто написать: <i>«2 кг окорока без жира»</i>.`
@@ -62,6 +66,7 @@ async function onMessage(m, base) {
     const [{ c }] = await sql`SELECT count(*)::int AS c FROM qv_orders WHERE status = 'active'`;
     return reply(chatId, `Faol buyurtmalar: <b>${c}</b>`, { reply_markup: openKb(base + '/admin.html', '🧾 Qassob paneli') });
   }
+  if ((text === '/hisobot' || text === '/report') && isAdmin(from.id)) return reply(chatId, reportText(await dayReport()));
   if (text === '/orders' && isAdmin(from.id)) {
     const rows = await sql`SELECT * FROM qv_orders WHERE status = 'active' ORDER BY id LIMIT 10`;
     if (!rows.length) return reply(chatId, 'Faol buyurtma yo‘q.');
@@ -85,11 +90,22 @@ async function onMessage(m, base) {
     }
     if (/#bugun/i.test(text)) {
       const s = await getSettings();
-      s.todayPost = { photo: fileId, text: text.replace(/#bugun/i, '').trim().slice(0, 300), date: localNow().ymd };
+      const keep = s.todayPost && s.todayPost.date === localNow().ymd ? { video: s.todayPost.video, poster: s.todayPost.poster } : { video: '', poster: '' };
+      s.todayPost = { ...keep, photo: fileId, text: text.replace(/#bugun/i, '').trim().slice(0, 300), date: localNow().ymd };
       await saveSettings(s);
       return reply(chatId, '📸 Bugungi go‘sht rasmi ilovaga qo‘yildi. Hammaga yuborish uchun qassob panelidan foydalaning.');
     }
     return reply(chatId, 'Rasmni buyurtmaga biriktirish uchun izohga yozing: <code>#1001 2.15</code> (buyurtma raqami va tortilgan kg). Bugungi go‘sht uchun: <code>#bugun matn</code>.');
+  }
+
+  // butcher: a video becomes today's video on the home page
+  const clip = m.video || m.video_note || (m.document && /^video\/(mp4|quicktime)$/.test(m.document.mime_type || '') ? m.document : null);
+  if (isAdmin(from.id) && clip) {
+    if (Number(clip.file_size) > 20 * 1024 * 1024) return reply(chatId, 'Video juda katta (20 MB gacha bo‘lsin). Telegramda oddiy video qilib yuboring, u o‘zi siqadi. 10–15 soniya yetarli.');
+    const s = await getSettings(), day = localNow().ymd, old = s.todayPost && s.todayPost.date === day ? s.todayPost : {}, words = text.replace(/#bugun/i, '').trim().slice(0, 300);
+    s.todayPost = { photo: old.photo || '', text: words || old.text || '', date: day, video: clip.file_id, poster: ((clip.thumbnail || clip.thumb) || {}).file_id || '' };
+    await saveSettings(s);
+    return reply(chatId, '🎬 Bugungi go‘sht videosi ilovaning bosh sahifasiga qo‘yildi. Bugun kun oxirigacha turadi.', { reply_markup: { inline_keyboard: [[webAppButton('🥩 Ko‘rish', base)], [{ text: '🗑 Olib tashlash', callback_data: 'vx' }]] } });
   }
 
   if (m.voice || m.audio) return reply(chatId, ru
@@ -119,7 +135,20 @@ async function onCallback(q, base) {
   const data = String(q.data || '');
   if (data === 'noop') return tgSafe('answerCallbackQuery', { callback_query_id: q.id });
   if (data.startsWith('sb:')) return subscriptionOrder(q, base);
+  if (data === 'nc') {
+    const [u] = await sql`UPDATE qv_users SET notif = COALESCE(notif, '{}'::jsonb) || '{"cart":false}'::jsonb WHERE id = ${from.id} RETURNING lang`;
+    if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: u && u.lang === 'ru' ? 'Больше не напомним' : 'Endi eslatmaymiz' });
+  }
   if (!isAdmin(from.id)) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: 'Faqat qassob uchun' });
+  const rv = /^rv:(\d+):([01])$/.exec(data);
+  if (rv || data === 'vx') {
+    let word = 'Topilmadi';
+    if (rv) { if (await setReview(rv[1], rv[2] === '1')) word = rv[2] === '1' ? '✅ Ilovada ko‘rinadi' : '🙈 Ko‘rinmaydi'; }
+    else { const s = await getSettings(); s.todayPost = { ...s.todayPost, video: '', poster: '' }; await saveSettings(s); word = 'Video olib tashlandi'; }
+    if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: word, callback_data: 'noop' }]] } });
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: word });
+  }
   try {
     let o;
     const st = /^st:(\d+):(\d)$/.exec(data), cx = /^cx:(\d+)$/.exec(data);
@@ -172,6 +201,7 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('bot', e);
   }
+  jobsSoon(base);
   announceSoon(base); // a new version is announced to customers in the background
   // always 200 so Telegram does not retry the same update forever
   return res.status(200).json({ ok: true });

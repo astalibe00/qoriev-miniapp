@@ -1,11 +1,12 @@
 // Qoriev's Mini App, the customer's side: talks to the server, moves between screens, answers taps.
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
-  S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now
-} from './core.js?v=20261221a';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261221a';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261221a';
-import { page, screenHtml, blocked } from './screens.js?v=20261221a';
+  S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat
+} from './core.js?v=20261221b';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261221b';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261221b';
+import { RECIPES } from './recipes.js?v=20261221b';
+import { page, screenHtml, blocked } from './screens.js?v=20261221b';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -55,6 +56,7 @@ function onEnter(from) {
   const s = S.screen;
   if (from === 'ovoz' && s !== 'ovoz') stopVoice();
   if (s === 'mahsulot') draft(S.params);
+  if (s === 'mahsulot' || s === 'fikrlar') loadReviews(S.params.pid);
   if (s === 'savat') S.co.groupCode = '';
   if (['savat', 'rasmiy', 'savdo', 'narx'].includes(s)) requestQuote(true);
   if (['buyurtmalar', 'kuzatish', 'chek'].includes(s)) refreshOrders();
@@ -143,7 +145,7 @@ const quiet = async (f) => { try { return await f(); } catch (e) { return undefi
 
 let quoteT, quoteSeq = 0;
 function requestQuote(fast) { clearTimeout(quoteT); if (S.user) quoteT = setTimeout(getQuote, fast ? 0 : 260); }
-const quoteBody = () => ({ items: checkoutItems(), mode: S.co.mode, address: S.co.addr, useBonus: S.co.useBonus, date: S.co.date || undefined });
+const quoteBody = () => ({ items: checkoutItems(), mode: S.co.mode, address: S.co.addr, useBonus: S.co.useBonus, date: S.co.date || undefined, promo: S.co.promo || undefined });
 async function getQuote() {
   const items = checkoutItems(); if (!items.length) { S.quote = null; return; }
   const seq = ++quoteSeq, key = itemsKey(items);
@@ -200,7 +202,29 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- small helpers of the actions ---------- */
-const saveCart = () => { S.co.offer = null; store.set('cart', S.cart); };
+const saveCart = () => { S.co.offer = null; store.set('cart', S.cart); syncCart(); };
+// the server knows what is waiting in the cart, so the bot can remind about it once (lib/jobs.js)
+let cartT, cartSent = '[]';
+const cartNow = () => S.cart.map(({ pid, kg, cut, nofat, saw }) => ({ pid, kg, cut, nofat, saw }));
+function syncCart(ms = 2500) { clearTimeout(cartT); if (S.user) cartT = setTimeout(sendCart, ms); }
+function sendCart(last) {
+  clearTimeout(cartT); const k = JSON.stringify(cartNow()); if (!S.user || k === cartSent) return; cartSent = k;
+  fetch('/api/v1', { method: 'POST', keepalive: !!last, headers: { 'content-type': 'application/json', 'x-init-data': TG ? TG.initData : '' }, body: JSON.stringify({ action: 'cartSave', items: cartNow() }) }).then((r) => { if (!r.ok) cartSent = ''; }, () => { cartSent = ''; });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.ready) sendCart(true); });
+async function loadReviews(pid, more) {
+  if (!(S.reviews.by || {})[pid] || (S.rev[pid] && !more)) return;
+  const had = more ? S.rev[pid].list : [], r = await quiet(() => api('reviews', { pid, before: had.length ? had[had.length - 1].id : undefined }, { silent: true }));
+  if (r) { S.rev[pid] = { list: had.concat(r.list), more: r.more }; draw(); }
+}
+const favOf = (k) => favs().find((f) => `f-${f.pid}-${f.cut}-${f.nofat ? 1 : 0}` === k);
+function askHome() {
+  try {
+    if (!TG || !TG.addToHomeScreen || !TG.checkHomeScreenStatus || !TG.isVersionAtLeast('8.0')) return;
+    TG.onEvent('homeScreenAdded', () => { S.home = 'added'; store.set('hs', 1); haptic('success'); toast(t('Ekranga qo‘yildi', 'Добавлено на экран')); });
+    TG.checkHomeScreenStatus((st) => { S.home = st; draw(); });
+  } catch (e) {}
+}
 function addItems(items) {
   for (const i of items) {
     const it = { pid: i.pid, kg: Number(i.kg), cut: i.cut, nofat: !!i.nofat, saw: !!i.saw || i.cut === 'arra' };
@@ -240,6 +264,7 @@ const A = {
   tab: (el) => { haptic('select'); navigate(val(el)); },
   go: (el) => {
     const v = val(el), id = el.dataset.id; haptic('select');
+    if (v === 'fikrlar') return navigate('fikrlar', { pid: S.params.pid });
     if (v === 'malumot') S.form = { name: (S.user && S.user.name) || '', phone: S.form.phone || (S.user && S.user.phone) || '' };
     if (v === 'manzil' && ['rasmiy', 'malumot'].includes(S.screen) && !((S.user && S.user.addresses) || []).length) return A.addrNew();
     if (v === 'guruh') return navigate('guruh', S.group && S.group.status === 'open' ? { code: S.group.code } : {});
@@ -274,6 +299,24 @@ const A = {
   setQ: (el) => { S.q = val(el); draw(); },
   clearQ: () => { S.q = ''; draw(); },
   product: (el) => { const p = P(val(el)); if (!p) return; haptic('select'); S.d = { pid: p.id, kg: p.is_bone ? 1 : 2, cut: defaultCut(p), nofat: false, edit: -1 }; if (p.left != null && p.left >= .5) S.d.kg = Math.min(S.d.kg, Math.floor(p.left * 2) / 2); navigate('mahsulot', { pid: p.id }, FX.lead(el) ? 'hero' : 'push'); },
+  // favourites
+  favTog: (el) => {
+    const d = S.d, at = favAt(d), list = favs().slice(), old = S.user.favs;
+    if (at >= 0) list.splice(at, 1); else { list.unshift({ pid: d.pid, kg: d.kg, cut: d.cut, nofat: !!d.nofat, saw: d.cut === 'arra' }); list.length = Math.min(list.length, 12); }
+    S.user.favs = list; haptic(at >= 0 ? 'select' : 'success'); if (at < 0) FX.burst(el); toast(at >= 0 ? t('Sevimlilardan olindi', 'Убрано из избранного') : t('Bosh sahifada, eng tepada turadi', 'Теперь вверху главной'));
+    api('favSave', { favs: list }).catch(() => { S.user.favs = old; draw(); });
+  },
+  fav: (el) => { const f = favOf(val(el)); if (!f) return; haptic('select'); S.d = { ...f, edit: -1 }; navigate('mahsulot', { pid: f.pid }, FX.lead(el) ? 'hero' : 'push'); },
+  favAdd: (el) => { const f = favOf(val(el)); if (f) added(el, val(el), [f]); },
+  revMore: () => loadReviews(S.params.pid, true),
+  // recipes
+  cook: (el) => { const r = RECIPES.find((x) => x.id === val(el)); if (!r) return; if (S.cook.id !== r.id) S.cook = { id: r.id, n: S.cook.set ? S.cook.n : r.start, set: S.cook.set }; haptic('select'); navigate('taom', { id: r.id }); },
+  cookN: (el) => { const n = Math.max(1, Math.min(60, S.cook.n + idx(el))); if (n === S.cook.n) return; S.cook.n = n; S.cook.set = true; haptic('select'); draw(); },
+  cookAdd: (el) => { const r = RECIPES.find((x) => x.id === S.params.id); if (r) toCart(cookMeat(r, S.cook.n)); },
+  // the shop's icon on the phone's screen, today's video
+  homeAdd: () => { haptic('select'); try { TG.addToHomeScreen(); } catch (e) { toast(t('Bu telefonda ishlamadi', 'На этом телефоне не получилось')); } },
+  homeNo: () => { store.set('hs', 1); haptic('select'); draw(); },
+  sound: (el) => { const v = el.parentNode.querySelector('video'); v.muted = !v.muted; el.classList.toggle('on', !v.muted); haptic('select'); v.play().catch(() => {}); },
   quick: (el) => { const p = P(val(el)); if (!p || isOut(p)) return; added(el, p.id, [{ pid: p.id, kg: 1, cut: defaultCut(p) }]); },
   quickSet: (el) => { const b = S.settings.bundles.find((x) => x.id === val(el)); if (b) added(el, b.id, b.items); },
   bundle: (el) => { const b = S.settings.bundles.find((x) => x.id === val(el)); if (b) toCart(b.items, el); },
@@ -319,6 +362,17 @@ const A = {
     if (S.co.mode === 'yetkazish' && !(S.co.addr && S.co.addr.lat != null)) return navigate('manzil');
     if (q && q.errors.length) return toast(q.errors.includes('min_order') ? why : S.lang === 'ru' ? why : q.messages[0]);
     if (q && !phoneOf()) openSheet({ type: 'telefon' });
+  },
+
+  // promo code
+  promoOpen: () => { S.form.promo = S.co.promo; haptic('select'); openSheet({ type: 'promo', err: '' }); },
+  promoOff: () => { setPromo(''); closeSheet(); requestQuote(true); },
+  promoSet: async () => {
+    const s = S.sheet, code = cleanCode(S.form.promo); if (!code || s.busy) return; s.busy = true; s.err = ''; draw();
+    const q = await quiet(() => api('quote', { ...quoteBody(), offer: S.co.offer, promo: code })), items = checkoutItems(); s.busy = false;
+    if (!q || S.sheet !== s) return draw();
+    if (!q.promo || !q.promo.ok) { s.err = q.promo ? t(q.promo.uz, q.promo.ru) : t('Bunday promokod yo‘q', 'Такого промокода нет'); haptic('error'); draw(); return FX.shake('#pk'); }
+    setPromo(code); S.quote = q; S.quoteKey = itemsKey(items); haptic('success'); closeSheet(); toast(t('Promokod qo‘llandi', 'Промокод применён'));
   },
 
   // addresses
@@ -393,9 +447,11 @@ const A = {
 
   // profile
   invite: () => shareLink(`https://t.me/${S.bot}?start=ref${S.user.id}`, t('Qoriev’s: bozordan mol go‘shti, uyga yetkazib beradi', 'Qoriev’s: говядина с рынка с доставкой')),
-  notif: (el) => { const k = val(el), n = Object.assign({ status: true }, S.user.notif || {}); n[k] = k === 'status' ? n[k] === false : !n[k]; S.user.notif = n; haptic('select'); draw(); saveProfile({ notif: n }); },
+  notif: (el) => { const k = val(el), n = Object.assign({ status: true }, S.user.notif || {}); n[k] = k === 'status' || k === 'cart' ? n[k] === false : !n[k]; S.user.notif = n; haptic('select'); draw(); saveProfile({ notif: n }); },
   lang: (el) => { S.lang = val(el); store.set('lang', S.lang); document.documentElement.lang = S.lang; haptic('select'); draw(); saveProfile(); }
 };
+const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+function setPromo(c) { S.co.promo = c; store.set('promo', c); }
 let addedT;
 function added(el, id, items) { FX.fly(el); addItems(items); S.added = id; haptic('success'); clearTimeout(addedT); addedT = setTimeout(() => { S.added = ''; draw(); }, 1300); if (!isTab(S.screen)) toast(t('Savatga qo‘shildi', 'Добавлено в корзину')); else draw(); }
 async function groupDo(f) { if (S.groupBusy) return; if (!S.user) return toast(t('Ilovani Telegram’da oching', 'Откройте в Telegram')); S.groupBusy = true; draw(); await quiet(f); S.groupBusy = false; draw(); }
@@ -403,7 +459,7 @@ async function groupDo(f) { if (S.groupBusy) return; if (!S.user) return toast(t
 async function placeOrder() {
   const co = S.co, t0 = Date.now(); S.placing = true; haptic('medium'); draw();
   const slot = co.date ? '' : ({ tez: t('Imkon qadar tez', 'Как можно скорее'), tush: t('Tushlikka (12:00–14:00)', 'К обеду (12:00–14:00)'), kech: t('Kechki ovqatga (17:00–19:00)', 'К ужину (17:00–19:00)') })[co.slot];
-  const body = { items: checkoutItems(), mode: co.mode, address: co.mode === 'yetkazish' ? co.addr : null, slot, date: co.date, pay: co.pay, offer: co.offer, useBonus: co.useBonus, tolerance: co.tolerance, comment: co.comment, phone: phoneOf() };
+  const body = { items: checkoutItems(), mode: co.mode, address: co.mode === 'yetkazish' ? co.addr : null, slot, date: co.date, pay: co.pay, offer: co.offer, useBonus: co.useBonus, tolerance: co.tolerance, comment: co.comment, phone: phoneOf(), promo: S.quote && S.quote.promo && S.quote.promo.ok ? S.quote.promo.code : undefined };
   let o;
   try { o = co.groupCode ? await api('groupSubmit', { ...body, code: co.groupCode }) : await api('order', body); }
   catch (e) { S.placing = false; requestQuote(true); return draw(); }
@@ -411,6 +467,7 @@ async function placeOrder() {
   if (co.groupCode) S.group = null; else { S.cart = []; saveCart(); }
   S.orders = [o, ...S.orders.filter((x) => x.id !== o.id)];
   Object.assign(co, { offer: null, comment: '', groupCode: '', date: '', useBonus: false }); S.quote = null; S.placing = false; S.tab = 'faol';
+  if (o.promo) setPromo('');
   if (o.bonus_used) S.user.bonus = Math.max(0, S.user.bonus - o.bonus_used);
   if (o.gift_kg > 0) S.user.gifts = Math.max(0, S.user.gifts - 1);
   haptic('success');
@@ -443,6 +500,17 @@ function compress(file, max = 1280) {
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); }; img.src = url;
   });
 }
+
+/* ---------- today's video ---------- */
+// plays without sound while it is on the screen; phones that save data or motion show the first frame and wait for a tap
+BOOT.video = (el) => {
+  const v = el.querySelector('video'); v.muted = true; // the attribute alone does not count when the page is built from text
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches || (navigator.connection && navigator.connection.saveData);
+  v.addEventListener('click', () => (v.paused ? v.play().catch(() => {}) : v.pause()));
+  v.addEventListener('error', () => { el.style.display = 'none'; });
+  if (calm || !window.IntersectionObserver) return;
+  const io = new IntersectionObserver(([x]) => { if (!el.isConnected) return io.disconnect(); if (x.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: .4 }); io.observe(el);
+};
 
 /* ---------- map ---------- */
 let map = null;
@@ -507,9 +575,10 @@ async function parseVoice(text) {
 }
 
 /* ---------- start ---------- */
-// links from the bot: ?cart=… (order written in the chat, weekly reminder), ?g=CODE (neighbours), ?o=ID (order)
+// links from the bot: ?cart=… (order written in the chat, weekly reminder), ?g=CODE (neighbours), ?o=ID (order), ?p=CODE (promo)
 async function linked() {
   const qs = new URLSearchParams(location.search), sp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || '';
+  const p = cleanCode(qs.get('p') || (sp.startsWith('p_') ? sp.slice(2) : '')); if (p && p !== S.co.promo) { setPromo(p); setTimeout(() => toast(t(`Promokod ${p} savatda qo‘llanadi`, `Промокод ${p} сработает в корзине`)), 900); }
   const cart = qs.get('cart') || (sp.startsWith('c_') ? sp.slice(2) : '');
   if (cart) {
     const items = cart.split('.').filter(Boolean).slice(0, 20).map((x) => { const [pid, kg, cut, a, b] = x.split('-'); return { pid, kg: Math.min(200, Math.max(.5, Number(String(kg || '1').replace('_', '.')) || 1)), cut, nofat: a === 'f' || b === 'f', saw: a === 's' || b === 's' }; }).filter((i) => P(i.pid));
@@ -532,7 +601,7 @@ async function boot() {
   }
   let b;
   try { b = await api('boot', {}, { silent: true }); } catch (e) { S.fatal = e.message; return draw(); }
-  Object.assign(S, { settings: b.settings, products: b.products, payments: !!b.payments, bot: b.bot || '' });
+  Object.assign(S, { settings: b.settings, products: b.products, payments: !!b.payments, bot: b.bot || '', reviews: b.reviews || S.reviews });
   if (b.user) {
     Object.assign(S, { user: b.user, orders: b.orders || [], subs: b.subs || [], isAdmin: !!b.isAdmin, share: b.share || { enabled: false } });
     if (!store.get('lang', null)) S.lang = b.user.lang || 'uz';
@@ -546,7 +615,7 @@ async function boot() {
   if (intro) { S.screen = 'splash'; S.form.name = S.user.name || ''; setTimeout(() => { if (S.screen === 'splash') A.obNext(); }, 2600); }
   else if (to) { Object.assign(S, { screen: to.screen, params: to.params, hist: to.hist || [] }); onEnter(''); }
   else onEnter('');
-  draw();
+  draw(); askHome(); if (S.cart.length) syncCart();
   // pictures of the ways of cutting are ready before they are needed
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200)); idle(() => ['kubik', 'steyk', 'qiyma', 'kabob', 'shorva'].forEach((n) => { new Image().src = `/img/${n}.webp`; }));
 }

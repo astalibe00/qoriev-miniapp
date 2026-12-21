@@ -1,5 +1,5 @@
 // State, words and arithmetic shared by the screens (screens.js) and the actions (app.js).
-import { TABS, isTab } from './nav.js?v=20261221a';
+import { TABS, isTab } from './nav.js?v=20261221b';
 
 export const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -16,12 +16,14 @@ export const S = {
   cart: Array.isArray(savedCart) ? savedCart : [], cat: 'all', q: '', tab: 'faol', added: '',
   d: { pid: '', kg: 1, cut: 'butun', nofat: false, edit: -1 }, // the product being chosen
   pad: { mode: 'kg', v: '', row: -1 }, // typing kilos or money
-  co: { mode: 'yetkazish', addr: store.get('addr', null), slot: 'tez', date: '', pay: 'naqd', tolerance: true, useBonus: false, comment: '', offer: null, groupCode: '' },
+  co: { mode: 'yetkazish', addr: store.get('addr', null), slot: 'tez', date: '', pay: 'naqd', tolerance: true, useBonus: false, comment: '', offer: null, groupCode: '', promo: store.get('promo', '') },
   quote: null, quoteKey: '', typing: false, pending: null, offer: '',
   sheet: null, win: null, toast: '',
   voice: { state: '', live: '', err: '', text: '', result: null },
   group: null, groupBusy: false, wedding: { dish: 'osh', guests: 100, pid: '', date: '' }, day: 5, shareN: 1, placing: false,
-  form: { name: '', phone: '' }, place: null
+  form: { name: '', phone: '', promo: '' }, place: null,
+  reviews: { by: {}, last: [] }, rev: {}, // everybody's ratings; texts of one product, loaded when it is opened
+  cook: { id: 'osh', n: 6 }, home: '', // the recipe's people; can the shop's icon be put on the phone's screen
 };
 export { TABS, isTab };
 
@@ -103,6 +105,16 @@ export function estimate(items, plain) {
   return { lines, raw, base, nofat, saw, extras: nofat + saw, sum: base + nofat + saw, giftKg: giftBone(meat.reduce((a, l) => a + Number(l.kg), 0)) };
 }
 export const giftBone = (kg) => { const r = (S.settings.bonus || []).slice().sort((a, b) => b.overKg - a.overKg).find((x) => kg > x.overKg); return r ? Number(r.boneKg) : 0; };
+// favourites: a kind of meat cut the way this customer likes it
+export const favs = () => ((S.user && S.user.favs) || []).filter((f) => P(f.pid));
+export const favAt = (d) => favs().findIndex((f) => f.pid === d.pid && f.cut === d.cut && !!f.nofat === !!d.nofat);
+// meat of a recipe: the named product, or the nearest one the shop has, in steps of the scale
+export function cookMeat(r, n) {
+  return r.meat.map(([pid, per, cut]) => {
+    const bone = pid === 'suyak', like = S.products.filter((x) => !!x.is_bone === bone), p = [P(pid), ...like].find((x) => x && !isOut(x)) || P(pid) || like[0];
+    return p && { pid: p.id, kg: Math.min(100, Math.max(.5, Math.round(per * n * 2) / 2)), cut: (p.cuts || []).includes(cut) ? cut : defaultCut(p), nofat: false, saw: cut === 'arra' && bone };
+  }).filter(Boolean);
+}
 export const checkoutItems = () => (S.co.groupCode && S.group && S.group.code === S.co.groupCode ? S.group.merged : S.cart);
 export const itemsKey = (items) => JSON.stringify(items.map((i) => [i.pid, i.kg, i.cut, !!i.nofat, !!i.saw]));
 // the server's answer, only while it is about what is in the cart now

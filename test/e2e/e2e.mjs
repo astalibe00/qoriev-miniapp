@@ -332,5 +332,91 @@ await call(ADM, 'admin.announce', { send: true }); await fetch(B + '/api/cron', 
 L = await log(); ok(!L.some((x) => isNote(x) && x.body.chat_id === 9100), 'a newcomer never receives the old release note');
 ok(L.filter(isNote).length === got.length, 'nobody got it a second time (manual send, cron, bot activity)');
 r = await call(ADM, 'admin.announce'); ok(r.data.done && r.data.pending === 0, 'state: done, nobody waiting', r.data);
+
+console.log('promo codes, reviews, favourites, cart reminder, report, video');
+{
+const V = { id: 9300, first_name: 'Malika Karimova', language_code: 'uz' }, V2 = { id: 9301, first_name: 'Bek' }, V3 = { id: 9302, first_name: 'Olim', language_code: 'ru' };
+for (const u of [V, V2, V3]) await call(u, 'boot');
+await call(ADM, 'admin.settings', { settings: { evening: { enabled: false }, hours: { open: '00:00', close: '23:59', days: [0, 1, 2, 3, 4, 5, 6] } } });
+await q(`UPDATE qv_products SET stock = 'bor', active = true`); for (const p of ['son', 'boyin', 'suyak']) await call(ADM, 'admin.stock', { id: p, kg: null });
+const jobs = async (min) => (await fetch(B + '/__jobs?min=' + min)).json();
+r = await call(U1, 'admin.promos'); ok(r.status === 403, 'promo codes are the butcher’s business', r);
+r = await call(ADM, 'admin.promoSave', { promo: { code: 'qoriev-10', kind: 'percent', value: 10, min_goods: 100000, per_user: 1, note: 'Instagram' } }); ok(r.ok && r.data.some((p) => p.code === 'QORIEV10' && p.orders === 0), 'code saved, written in capitals', r);
+r = await call(ADM, 'admin.promoSave', { promo: { code: 'BIG', kind: 'percent', value: 95 } }); ok(r.data.find((p) => p.code === 'BIG').value === 50, 'never more than 50%');
+r = await call(ADM, 'admin.promoSave', { promo: { code: 'x', value: 5 } }); ok(!r.ok, 'too short a code refused');
+const two2 = [{ pid: 'son', kg: 2, cut: 'kubik' }];
+r = await call(V, 'quote', { items: two2, mode: 'olib' }); const plain = r.data; ok(plain.promo === null, 'no code, no promo');
+r = await call(V, 'quote', { items: two2, mode: 'olib', promo: ' qoriev10 ' }); ok(r.data.promo.ok && r.data.promo.sum === Math.round(plain.base / 1000) * 100 && r.data.total === plain.total - r.data.promo.sum, 'code takes 10% off the meat', r.data.promo);
+r = await call(V, 'quote', { items: [{ pid: 'suyak', kg: .5, cut: 'butun' }], mode: 'olib', promo: 'QORIEV10' }); ok(r.data.promo.why === 'min' && /so‘mdan/.test(r.data.promo.uz), 'small basket: says from what sum it works', r.data.promo);
+r = await call(V, 'quote', { items: two2, mode: 'olib', promo: 'YOQ' }); ok(r.data.promo.why === 'none' && r.data.total === plain.total, 'unknown code changes nothing');
+r = await call(V, 'order', { items: two2, mode: 'olib', phone: '+998901234567', pay: 'naqd', tolerance: true, promo: 'QORIEV10' }); const po = r.data; ok(r.ok && po.promo.code === 'QORIEV10' && po.total === plain.total - po.promo.sum && po.cost === undefined && po.review_ok === undefined, 'order keeps the discount, hides the butcher’s numbers', r);
+L = await log(); ok(L.some((x) => x.body.chat_id === 1000 && /Promokod QORIEV10/.test(x.body.text || '')), 'butcher sees the code in the order');
+r = await call(V, 'quote', { items: two2, mode: 'olib', promo: 'QORIEV10' }); ok(r.data.promo.why === 'used', 'one use per person');
+r = await call(V, 'order', { items: two2, mode: 'olib', phone: '+998901234567', promo: 'QORIEV10' }); ok(!r.ok && r.code === 'promo', 'second order with it refused', r);
+await call(V, 'cancel', { id: po.id }); r = await call(V, 'quote', { items: two2, mode: 'olib', promo: 'QORIEV10' }); ok(r.data.promo.ok, 'cancelled order gives the code back', r.data.promo);
+r = await call(V, 'order', { items: two2, mode: 'olib', phone: '+998901234567', tolerance: true, promo: 'QORIEV10' }); const po2 = r.data;
+await call(ADM, 'admin.stage', { id: po2.id, stage: 1 }); r = await call(ADM, 'admin.weigh', { id: po2.id, kgs: [2.05] }); ok(r.data.promo.sum > po2.promo.sum && r.data.final_total === r.data.final_goods - r.data.promo.sum, 'discount follows the scale', [r.data.promo, r.data.final_goods, r.data.final_total]);
+await call(ADM, 'admin.costs', { costs: { son: 80000, boyin: 70000, suyak: 10000 } });
+for (const s2 of [3, 4]) await call(ADM, 'admin.stage', { id: po2.id, stage: s2 });
+const [{ cost }] = await q(`SELECT cost FROM qv_orders WHERE id = ${po2.id}`); ok(cost === 164000 + (po2.bonus_bone || 0) * 10000, 'cost of the meat kept with the order', cost);
+await call(ADM, 'admin.costs', { costs: { son: 95000 } }); const [{ cost: c2 }] = await q(`SELECT cost FROM qv_orders WHERE id = ${po2.id}`); ok(c2 === cost, 'a new cost price does not rewrite old profit');
+r = await call(ADM, 'admin.promos'); let pc = r.data.find((p) => p.code === 'QORIEV10'); ok(pc.orders === 1 && pc.people === 1 && pc.revenue > 0 && pc.given > 0 && pc.used === 1, 'butcher sees what the code brought', pc);
+await call(ADM, 'admin.promoSave', { promo: { code: 'LAST1', kind: 'sum', value: 5000, per_user: 0, total_limit: 1 } });
+const rush = await Promise.all([V, V2, V3].map((u) => call(u, 'order', { items: two2, mode: 'olib', phone: '+998901234567', promo: 'LAST1' }))); ok(rush.filter((x) => x.ok).length === 1, 'three people, one last code: one gets it', rush.map((x) => x.code));
+for (const x of rush.filter((y) => y.ok)) await call(ADM, 'admin.cancel', { id: x.data.id });
+r = await call(ADM, 'admin.promoSave', { promo: { code: 'BIRINCHI', kind: 'percent', value: 5, first_only: true } }); r = await call(V, 'quote', { items: two2, mode: 'olib', promo: 'BIRINCHI' }); ok(r.data.promo.why === 'first', 'first-order code refused to a regular');
+await call(ADM, 'admin.promoSave', { promo: { code: 'ESKI', kind: 'percent', value: 5, until: '2020-01-01' } }); r = await call(V, 'quote', { items: two2, mode: 'olib', promo: 'ESKI' }); ok(r.data.promo.why === 'over', 'expired code');
+// the better of the two: haggling or the code
+await call(ADM, 'admin.promoSave', { promo: { code: 'KICHIK', kind: 'percent', value: 1, per_user: 0 } });
+await call(V2, 'quote', { items: two2, mode: 'olib', hg: 'soft' }); r = await call(V2, 'quote', { items: two2, mode: 'olib', hg: 'accept', promo: 'KICHIK' });
+ok(r.data.goods < r.data.base && r.data.promo.ok && r.data.goods - r.data.promo.sum === Math.min(r.data.goods, r.data.base - Math.round(r.data.base / 10000) * 100), 'a small code does not add up with a haggled price', [r.data.base, r.data.goods, r.data.promo]);
+r = await call(ADM, 'admin.promoDelete', { code: 'QORIEV10' }); ok(r.data.find((p) => p.code === 'QORIEV10').active === false, 'a used code is switched off, not erased');
+r = await call(ADM, 'admin.promoDelete', { code: 'ESKI' }); ok(!r.data.find((p) => p.code === 'ESKI'), 'an unused one is erased');
+
+// reviews
+r = await call(V, 'rate', { id: po2.id, rating: 5, review: 'Juda yumshoq <b>ekan</b>' }); ok(r.ok, 'rated');
+L = await log(); ok(L.some((x) => x.body.chat_id === 1000 && JSON.stringify(x.body.reply_markup || '').includes(`rv:${po2.id}:1`)), 'butcher gets the text with buttons');
+r = await call(null, 'boot'); ok(r.data.reviews.by.son.n >= 1 && !r.data.reviews.last.some((x) => x.id === po2.id) && r.data.settings.report === undefined, 'rating counted at once, the text is not shown yet');
+await bot({ update_id: 9901, callback_query: { id: '1', from: { id: 9301 }, data: `rv:${po2.id}:1`, message: { chat: { id: 9301 }, message_id: 5 } } }); r = await call(null, 'reviews', { pid: 'son' }); ok(r.status === 401 || !r.data.list.length, 'a stranger cannot approve');
+await bot({ update_id: 9902, callback_query: { id: '2', from: { id: 1000 }, data: `rv:${po2.id}:1`, message: { chat: { id: 1000 }, message_id: 6 } } });
+r = await call(V2, 'reviews', { pid: 'son' }); ok(r.data.list.length === 1 && r.data.list[0].name === 'Malika' && !JSON.stringify(r.data).includes('Karimova') && !JSON.stringify(r.data).includes('99890'), 'approved: everybody sees it, first name only', r.data);
+r = await call(V2, 'reviews', { pid: 'boyin' }); ok(!r.data.list.length, 'only on the product that was bought');
+r = await call(ADM, 'admin.reviewSet', { id: po2.id, ok: false }); r = await call(V2, 'reviews', { pid: 'son' }); ok(!r.data.list.length, 'butcher can hide it again');
+
+// favourites
+r = await call(V, 'favSave', { favs: [{ pid: 'son', kg: 2, cut: 'kubik', nofat: true }, { pid: 'yoq', kg: 1 }] }); ok(r.data.length === 1, 'favourites saved, unknown products dropped', r);
+r = await call(V, 'boot'); ok(r.data.user.favs[0].cut === 'kubik' && r.data.user.favs[0].nofat === true && r.data.user.cart === undefined, 'favourites come back on another phone');
+
+// forgotten cart
+const nudges = async (id) => (await log()).filter((x) => x.body.chat_id === id && /Savatingizda go‘sht qoldi|не закончили заказ/.test(x.body.text || ''));
+await call(V, 'cartSave', { items: two2 }); await call(V3, 'cartSave', { items: two2 }); await jobs(720); ok(!(await nudges(9300)).length, 'fresh cart: silence');
+await q(`UPDATE qv_users SET cart_at = now() - interval '2 hours' WHERE id IN (9300, 9302)`); await jobs(720); ok(!(await nudges(9300)).length, 'still in the app: silence');
+await q(`UPDATE qv_users SET last_seen = now() - interval '2 hours' WHERE id IN (9300, 9302)`); await jobs(8 * 60); ok(!(await nudges(9300)).length, 'before nine: silence');
+await Promise.all([jobs(720), jobs(720), jobs(720)]); let nd = await nudges(9300); ok(nd.length === 1 && /cart=son-2-kubik/.test(nd[0].body.reply_markup.inline_keyboard[0][0].web_app.url), 'one reminder, even when three servers run at once', nd.length);
+nd = await nudges(9302); ok(nd.length === 1 && /кг/.test(nd[0].body.text), 'in the customer’s language');
+await jobs(720); ok((await nudges(9300)).length === 1, 'never twice for the same cart');
+await call(V, 'cartSave', { items: [{ pid: 'son', kg: 3, cut: 'kubik' }] }); await q(`UPDATE qv_users SET cart_at = now() - interval '2 hours', last_seen = now() - interval '2 hours', cart_nudged = now() - interval '3 hours' WHERE id = 9300`); await jobs(720); ok((await nudges(9300)).length === 1, 'not more than one a day');
+await bot({ update_id: 9903, callback_query: { id: '3', from: { id: 9300 }, data: 'nc', message: { chat: { id: 9300 }, message_id: 7 } } }); await q(`UPDATE qv_users SET cart_nudged = NULL, last_seen = now() - interval '2 hours' WHERE id = 9300`); await jobs(720); ok((await nudges(9300)).length === 1, '“do not remind” is respected');
+await call(V3, 'cartSave', { items: two2 }); r = await call(V3, 'order', { items: two2, mode: 'olib', phone: '+998901234567' }); const [{ cart: left }] = await q('SELECT cart FROM qv_users WHERE id = 9302'); ok(r.ok && left === null, 'an order empties it');
+
+// evening report
+const reps = async () => (await log()).filter((x) => /hisoboti/.test(x.body.text || ''));
+await jobs(19 * 60); ok(!(await reps()).length, 'report waits for its hour');
+await Promise.all([jobs(20 * 60 + 5), jobs(20 * 60 + 5)]); await jobs(21 * 60); let rp = await reps(); ok(rp.length === 1 && rp[0].body.chat_id === 1000 && /Foyda/.test(rp[0].body.text), 'one report an evening, only to the butcher', rp.map((x) => x.body.text));
+console.log(rp[0].body.text.replace(/^/gm, '      '));
+r = await call(V, 'admin.report'); ok(r.status === 403, 'customers cannot ask for it');
+
+// today's video
+const vid = 'BAACAgIAAxkBAAIBvideo' + 'v'.repeat(30);
+await bot({ update_id: 9910, message: { message_id: 1, chat: { id: 9300, type: 'private' }, from: V, video: { file_id: vid, file_size: 1e6 } } }); r = await call(null, 'boot'); ok(!r.data.settings.todayPost.video, 'a customer’s video goes nowhere');
+await bot({ update_id: 9911, message: { message_id: 2, chat: { id: 1000, type: 'private' }, from: ADM, caption: 'Yosh buqa', video: { file_id: vid, file_size: 5e6, thumbnail: { file_id: 'AAMCthumb' + 't'.repeat(20) } } } });
+r = await call(null, 'boot'); ok(r.data.settings.todayPost.video === vid && r.data.settings.todayPost.text === 'Yosh buqa', 'butcher’s video is on the home page', r.data.settings.todayPost);
+let vr = await fetch(`${B}/api/video?id=${vid}`, { headers: { range: 'bytes=0-1' } }); ok(vr.status === 206 && vr.headers.get('content-range') === 'bytes 0-1/5242880' && (await vr.arrayBuffer()).byteLength === 2, 'iPhone’s first question answered');
+vr = await fetch(`${B}/api/video?id=${vid}`, { headers: { range: 'bytes=0-' } }); ok(vr.status === 206 && (await vr.arrayBuffer()).byteLength === 3 * 1024 * 1024, 'sent in parts below the server’s limit');
+vr = await fetch(`${B}/api/video?id=${vid}`); ok(vr.status === 200 && (await vr.arrayBuffer()).byteLength === 5242880, 'whole video');
+vr = await fetch(`${B}/api/video?id=BAACother${'x'.repeat(30)}`); ok(vr.status === 404, 'other files are not served');
+await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } }); r = await call(null, 'boot'); ok(r.data.settings.todayPost.video === vid, 'saving settings does not lose the video');
+r = await call(ADM, 'admin.videoOff'); ok(r.ok && !r.data.todayPost.video, 'video taken down');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

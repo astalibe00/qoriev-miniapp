@@ -8,6 +8,58 @@
     {
       "path": "/api/cron?job=evening",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=4",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=5",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=6",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=7",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=8",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=9",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=10",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=11",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=12",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=13",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=14",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=15",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron?job=tick&h=16",
+      "schedule": "0 16 * * *"
     }
   ],
   "headers": [

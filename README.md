@@ -17,6 +17,12 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 - **Vazn farqi.** Mijoz "±10% farqqa roziman" belgisini qo‘yadi. Farq bundan katta chiqsa, yangi summani ilovada tasdiqlaydi.
 - **Buyurtmani kuzatish.** Bosqichlar, vaqtlari, tarozi rasmi, bekor qilish (go‘sht tortilguncha), "Kelyapman", baho va "Muammo bor" (rasm bilan shikoyat).
 - **To‘lov.** Naqd yoki karta orqali (Click/Payme, Telegram Payments). Karta to‘lovi go‘sht tortilgach, aniq summa bilan ochiladi.
+- **Sevimlilar.** Mahsulotdagi yurakcha bosilsa, o‘sha go‘sht o‘sha kesimda bosh sahifaning eng tepasida turadi.
+- **Retseptlar.** Taom va odam soni tanlanadi, kerakli go‘sht savatga tushadi.
+- **Mijozlar fikri.** Baholar mahsulot sahifasida. Matn qassob ruxsatidan keyin chiqadi.
+- **Promokod.** Savatda yoki havola orqali (`t.me/BOT?start=p_KOD`).
+- **Savat eslatmasi.** Savatda go‘sht qolsa, bot bir marta yozadi.
+- **Bugungi video va telefon ekranidagi belgi.**
 - **Qo‘shimcha imkoniyatlar:**
   - To‘y va osh kalkulyatori;
   - qo‘shnilar bilan birgalikda ulgurji olish;
@@ -38,6 +44,10 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
   - sovg‘a suyak qoidalari, vazn farqi;
   - bonus, to‘plamlar, oferta matni.
 - **Bugungi go‘sht.** Rasm joylanadi, xohlasangiz hammaga yuboriladi.
+- **Bugungi video.** Videoni botga yuborish kifoya, o‘zi bosh sahifaga chiqadi (20 MB gacha).
+- **Promokodlar.** Kod ochish, muddat va cheklov; har bir kod nechta buyurtma va qancha tushum keltirgani.
+- **Mijozlar fikri.** Botdagi tugma yoki paneldan ruxsat berish, yashirish.
+- **Kelish narxi va kunlik foyda.** Har kuni 20:00 da botga hisobot. Istalgan payt `/hisobot`.
 - **Hisobot va shikoyatlar.**
 
 **Bot** (`/api/bot`):
@@ -90,6 +100,7 @@ Tayyor. Mijozlar botni ochib, «Buyurtma» tugmasini bosadi.
   - webhook maxfiy kalit bilan himoyalangan;
   - qassob amallari faqat `ADMIN_IDS` uchun ochiq.
 - Har kuni 08:00 (Toshkent) cron: haftalik buyurtma eslatmalari, juma kuni osh eslatmasi (faqat yoqqanlarga).
+- Har soatda (09:00–21:00) `/api/cron?job=tick`: savat eslatmasi va kechki hisobot (`lib/jobs.js`).
 - Testlar: `npm test`.
 
 ## Hali sizdan kerak

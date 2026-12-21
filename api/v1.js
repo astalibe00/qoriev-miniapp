@@ -6,6 +6,10 @@ import { invoiceLink } from '../lib/payments.js';
 import { shareState, bookShare, cancelShare, adminShares } from '../lib/shares.js';
 import { sendBackup } from '../lib/backup.js';
 import { announceState, announceStep, announceSoon } from '../lib/announce.js';
+import { jobsSoon } from '../lib/jobs.js';
+import { reviewSummary, productReviews, adminReviews, setReview, reviewKb } from '../lib/reviews.js';
+import { listPromos, savePromo, cleanCode } from '../lib/promo.js';
+import { moneyByDay, dayReport, reportText } from '../lib/report.js';
 import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
 import { haggleTurn, cartKey, limitWords } from '../lib/haggle.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
@@ -47,13 +51,15 @@ async function groupView(code, user) {
 const actions = {
   async boot(ctx, b) {
     const [settings, products] = await Promise.all([getSettings(), getProducts()]);
-    const out = { settings, products, payments: !!PAY_TOKEN, now: localNow().ymd };
+    const { report, ...open } = settings; // the butcher's own settings stay with him
+    const out = { settings: open, products, payments: !!PAY_TOKEN, now: localNow().ymd, reviews: await reviewSummary() };
     try { out.bot = (await getMe()).username; } catch (e) { out.bot = ''; }
     if (!ctx.user) return out;
     const subs = await sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
     const [{ done }] = await sql`SELECT count(*)::int AS done FROM qv_orders WHERE user_id = ${ctx.user.id} AND status = 'done'`;
     const share = settings.share.enabled ? await shareState(ctx.user.id) : { enabled: false };
-    return { ...out, user: ctx.user, isAdmin: isAdmin(ctx.user.id), orders: await userOrders(ctx.user.id), subs, doneCount: done, startParam: ctx.startParam, share };
+    const { cart, cart_at, cart_nudged, ...user } = ctx.user;
+    return { ...out, user, isAdmin: isAdmin(ctx.user.id), orders: await userOrders(ctx.user.id), subs, doneCount: done, startParam: ctx.startParam, share };
   },
   // Prices and haggling. `hg` is one turn of the conversation with the butcher (lib/haggle.js):
   // 'offer' (customer's price), 'soft' ("arzonroq bo'lmaydimi?"), 'accept' (his last price), 'reset'.
@@ -119,8 +125,21 @@ const actions = {
     const rows = await sql`UPDATE qv_orders SET rating = ${r}, review = ${str(b.review, 500)}
       WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} AND status = 'done' AND rating IS NULL RETURNING *`;
     if (!rows[0]) throw new UserError('not_found', 'Faqat yakunlangan buyurtmani bir marta baholash mumkin');
-    if (r <= 3 || b.review) await notifyAdminsText(`⭐ #${rows[0].id}: ${'★'.repeat(r)}${'☆'.repeat(5 - r)}${b.review ? '\n' + esc(str(b.review, 500)) : ''}`);
+    if (r <= 3 || b.review) await notifyAdminsText(`⭐ #${rows[0].id}: ${'★'.repeat(r)}${'☆'.repeat(5 - r)}${b.review ? '\n' + esc(str(b.review, 500)) : ''}`, b.review ? { reply_markup: reviewKb(rows[0].id) } : {});
     return orderOut(rows[0]);
+  },
+  async reviews(ctx, b) { return productReviews(str(b.pid, 40), b.before); },
+  // What is in the cart now, so a forgotten one can be remembered once (lib/jobs.js). The same cart is not "new" again.
+  async cartSave(ctx, b) {
+    const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 20), await getProducts()));
+    if (!items.length) await sql`UPDATE qv_users SET cart = NULL WHERE id = ${ctx.user.id}`;
+    else await sql`UPDATE qv_users SET cart = ${JSON.stringify(items)}::jsonb, cart_at = now() WHERE id = ${ctx.user.id} AND cart IS DISTINCT FROM ${JSON.stringify(items)}::jsonb`;
+    return { ok: true };
+  },
+  async favSave(ctx, b) {
+    const favs = normItems((Array.isArray(b.favs) ? b.favs : []).slice(0, 12), await getProducts());
+    await sql`UPDATE qv_users SET favs = ${JSON.stringify(favs)}::jsonb WHERE id = ${ctx.user.id}`;
+    return favs;
   },
   async complaint(ctx, b) {
     const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
@@ -146,7 +165,7 @@ const actions = {
   async shareCancel(ctx, b) { return cancelShare(b.id, ctx.user.id); },
   async profile(ctx, b) {
     const lang = b.lang === 'ru' ? 'ru' : 'uz';
-    const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening) };
+    const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening), cart: b.notif ? b.notif.cart !== false : true };
     const rows = await sql`UPDATE qv_users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${cleanPhone(b.phone)}, ''), phone),
       addresses = ${JSON.stringify(sanitizeAddresses(b.addresses))}::jsonb WHERE id = ${ctx.user.id} RETURNING *`;
     return userOut(rows[0]);
@@ -246,8 +265,25 @@ const admin = {
     const add = (o) => ({ ...orderOut(o), customer: who[Number(o.user_id)] || { noShows: 0, blocked: false } });
     const blocked = await sql`SELECT id, name, phone, no_shows FROM qv_users WHERE blocked ORDER BY name LIMIT 100`;
     return { settings, products, active: active.map(add), recent: recent.map(add), complaints, stats: await stats(), admins: ADMIN_IDS,
-      blocked: blocked.map((u) => ({ ...u, id: Number(u.id) })), checklist: checklist(settings, products), shares: settings.share.enabled ? await adminShares() : null };
+      blocked: blocked.map((u) => ({ ...u, id: Number(u.id) })), checklist: checklist(settings, products), shares: settings.share.enabled ? await adminShares() : null,
+      bot: await getMe().then((m) => m.username, () => ''), reviewsNew: (await sql`SELECT count(*)::int AS c FROM qv_orders WHERE rating IS NOT NULL AND COALESCE(review, '') <> '' AND review_ok IS NULL`)[0].c };
   },
+  async reviews() { return adminReviews(); },
+  async reviewSet(ctx, b) { if (!(await setReview(b.id, b.ok))) throw new UserError('not_found', 'Fikr topilmadi'); return adminReviews(); },
+  async promos() { return listPromos(); },
+  async promoSave(ctx, b) { const r = await savePromo(b.promo || {}); if (r.error) throw new UserError('promo', r.error); return listPromos(); },
+  async promoDelete(ctx, b) {
+    const code = cleanCode(b.code);
+    const [{ c }] = await sql`SELECT count(*)::int AS c FROM qv_orders WHERE promo->>'code' = ${code}`;
+    if (c) await sql`UPDATE qv_promos SET active = false WHERE code = ${code}`; else await sql`DELETE FROM qv_promos WHERE code = ${code}`; // a used code keeps its numbers
+    return listPromos();
+  },
+  async costs(ctx, b) {
+    for (const [id, v] of Object.entries(b.costs && typeof b.costs === 'object' ? b.costs : {}).slice(0, 100)) await sql`UPDATE qv_products SET cost_price = ${Math.max(0, Math.min(10000000, Math.round(Number(v) || 0)))} WHERE id = ${str(id, 40)}`;
+    return { products: await getProducts(true), stats: await stats() };
+  },
+  async report(ctx) { const d = await dayReport(), text = reportText(d); await tg('sendMessage', { chat_id: ctx.user.id, text, parse_mode: 'HTML' }); return d; },
+  async videoOff() { const s = await getSettings(); s.todayPost = { ...s.todayPost, video: '', poster: '' }; await saveSettings(s); return s; },
   async noShow(ctx, b) { return noShow(b.id, ctx.appUrl); },
   async block(ctx, b) { await setBlocked(b.userId, !!b.blocked); return { ok: true }; },
   async stock(ctx, b) {
@@ -343,6 +379,7 @@ const admin = {
     const s = safeSettings(mergeSettings({ ...cur, ...incoming }));
     // progress kept by the server (announcements, daily jobs) is never replaced by the panel's older copy
     for (const k of ['lastStale', 'lastEvening', 'lastBackup', 'lastFriday']) s[k] = cur[k];
+    s.todayPost = cur.todayPost;
     s.announce = { ...(cur.announce || {}), enabled: incoming.announce ? incoming.announce.enabled !== false : (cur.announce || {}).enabled !== false };
     await saveSettings(s);
     return s;
@@ -351,7 +388,8 @@ const admin = {
     const s = await getSettings();
     let photo = s.todayPost && s.todayPost.photo;
     if (b.photo) photo = (await uploadPhoto(b.photo, '📸 Bugungi go‘sht')).fileId;
-    s.todayPost = { photo: photo || '', text: str(b.text, 300), date: localNow().ymd };
+    const day = localNow().ymd, clip = s.todayPost && s.todayPost.date === day ? { video: s.todayPost.video || '', poster: s.todayPost.poster || '' } : { video: '', poster: '' };
+    s.todayPost = { ...clip, photo: photo || '', text: str(b.text, 300), date: day };
     await saveSettings(s);
     let sent = 0;
     if (b.broadcast) {
@@ -359,7 +397,9 @@ const admin = {
       const kb = { inline_keyboard: [[{ text: '🥩 Buyurtma berish', web_app: { url: ctx.appUrl } }]] };
       for (let i = 0; i < users.length; i += 25) {
         const chunk = users.slice(i, i + 25);
-        const res = await Promise.all(chunk.map((u) => (photo
+        const res = await Promise.all(chunk.map((u) => (clip.video
+          ? tgSafe('sendVideo', { chat_id: Number(u.id), video: clip.video, caption: s.todayPost.text || 'Bugungi yangi go‘sht', reply_markup: kb })
+          : photo
           ? tgSafe('sendPhoto', { chat_id: Number(u.id), photo, caption: s.todayPost.text || 'Bugungi yangi go‘sht', reply_markup: kb })
           : tgSafe('sendMessage', { chat_id: Number(u.id), text: s.todayPost.text || 'Bugungi yangi go‘sht', reply_markup: kb }))));
         sent += res.filter(Boolean).length;
@@ -377,27 +417,22 @@ const admin = {
 };
 
 async function stats() {
+  // orders are counted on the day they were made, money on the day it was earned (lib/report.js)
   const days = await sql`SELECT (created_at AT TIME ZONE 'Asia/Tashkent')::date AS d, count(*)::int AS orders,
-      COALESCE(sum(CASE WHEN status = 'done' THEN COALESCE(final_total, total) END), 0)::bigint AS revenue,
       COALESCE(sum(CASE WHEN status <> 'cancelled' AND offer IS NOT NULL THEN base - goods END), 0)::bigint AS discount,
       count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled
-    FROM qv_orders WHERE created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 1 DESC`;
+    FROM qv_orders WHERE created_at > now() - interval '7 days' GROUP BY 1`;
   const top = await sql`SELECT it->>'name_uz' AS name, sum((it->>'kg')::numeric)::float AS kg FROM qv_orders, jsonb_array_elements(items) it
     WHERE status <> 'cancelled' AND created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 5`;
-  const [{ users }] = await sql`SELECT count(*)::int AS qv_users FROM qv_users`;
+  const [{ users }] = await sql`SELECT count(*)::int AS users FROM qv_users`;
   const [{ rating }] = await sql`SELECT round(avg(rating)::numeric, 1)::float AS rating FROM qv_orders WHERE rating IS NOT NULL`;
-  // cost of the meat sold in finished orders (weighed kg when known) at today's cost price per kg
-  const cost = await sql`SELECT (o.created_at AT TIME ZONE 'Asia/Tashkent')::date AS d,
-      COALESCE(sum(COALESCE((it->>'actualKg')::numeric, (it->>'kg')::numeric) * COALESCE(p.cost_price, 0)), 0)::bigint AS cost,
-      bool_and(COALESCE(p.cost_price, 0) > 0) AS full
-    FROM qv_orders o, jsonb_array_elements(o.items) it LEFT JOIN qv_products p ON p.id = it->>'pid'
-    WHERE o.status = 'done' AND o.created_at > now() - interval '7 days' GROUP BY 1`;
-  const byDay = Object.fromEntries(cost.map((c) => [new Date(c.d).toISOString().slice(0, 10), { cost: Number(c.cost), full: !!c.full }]));
-  const anyCost = (await sql`SELECT count(*)::int AS n FROM qv_products WHERE cost_price > 0`)[0].n > 0;
-  return { days: days.map((d) => {
-    const day = new Date(d.d).toISOString().slice(0, 10), c = byDay[day] || { cost: 0, full: true };
-    return { ...d, d: day, revenue: Number(d.revenue), discount: Number(d.discount), cost: c.cost, profit: anyCost ? Number(d.revenue) - c.cost : null, costFull: c.full };
-  }), top, users, rating, costSet: anyCost };
+  const money = await moneyByDay(7);
+  const costSet = (await sql`SELECT count(*)::int AS n FROM qv_products WHERE cost_price > 0`)[0].n > 0;
+  const made = Object.fromEntries(days.map((d) => [new Date(d.d).toISOString().slice(0, 10), d]));
+  return { days: [...new Set([...Object.keys(made), ...Object.keys(money)])].sort().reverse().slice(0, 7).map((d) => {
+    const x = made[d] || { orders: 0, discount: 0, cancelled: 0 }, m = money[d] || { revenue: 0, cost: 0, full: true };
+    return { d, orders: x.orders, cancelled: x.cancelled, discount: Number(x.discount), revenue: m.revenue, cost: m.cost, profit: costSet ? m.revenue - m.cost : null, costFull: m.full };
+  }), top, users, rating, costSet };
 }
 
 export default async function handler(req, res) {
@@ -427,6 +462,7 @@ export default async function handler(req, res) {
     }
     if (!fn) return res.status(404).json({ error: 'Noma’lum amal' });
     const data = await fn(ctx, body);
+    jobsSoon(ctx.appUrl);
     return res.status(200).json({ ok: true, data });
   } catch (e) {
     if (e instanceof UserError) return res.status(400).json({ error: e.message, code: e.code });
