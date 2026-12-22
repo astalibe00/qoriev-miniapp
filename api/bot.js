@@ -54,12 +54,12 @@ async function onMessage(m, base) {
     else if (/^o_\d+$/.test(param)) url = base + '/?o=' + param.slice(2);
     else if (/^p_[A-Z0-9]{3,20}$/i.test(param)) { url = base + '/?p=' + param.slice(2).toUpperCase(); label = ru ? '🏷 Открыть с промокодом' : '🏷 Promokod bilan ochish'; }
     if (!user.registered || param === 'reg') {
-      // a newcomer sees the shop first: the banner opens it at once, registration is offered below
+      // the shop opens after registration (ADR-008): by the three questions below, or by the form in the app
       const s = await getSettings();
       await sendBanner(chatId, 'salom', user.lang, ru
-        ? `<b>Добро пожаловать в ${esc(s.shop.name)}!</b>\n\n${promise(ru)}\n\nМагазин можно открыть уже сейчас. А если ответите на 3 вопроса ниже, номер и адрес будут подставляться в заказ сами.`
-        : `<b>${esc(s.shop.name)}ga xush kelibsiz!</b>\n\n${promise(ru)}\n\nDo‘konni hoziroq ochsangiz bo‘ladi. Pastdagi 3 savolga javob bersangiz, raqam va manzil buyurtmaga o‘zi tushadi.`,
-      { inline_keyboard: [[orderBtn(ru, url, label || (ru ? '🥩 Открыть магазин' : '🥩 Do‘konni ochish'))]] }, base);
+        ? `<b>Добро пожаловать в ${esc(s.shop.name)}!</b>\n\n${promise(ru)}\n\nМагазин открывается после регистрации, это один раз. Ответьте на 3 вопроса ниже или зарегистрируйтесь в приложении по кнопке.`
+        : `<b>${esc(s.shop.name)}ga xush kelibsiz!</b>\n\n${promise(ru)}\n\nDo‘kon ro‘yxatdan o‘tgach ochiladi, bu bir marta. Pastdagi 3 savolga javob bering yoki tugmani bosib, ilovaning o‘zida ro‘yxatdan o‘ting.`,
+      { inline_keyboard: [[orderBtn(ru, url, label || (ru ? '📝 Регистрация в приложении' : '📝 Ilovada ro‘yxatdan o‘tish'))]] }, base);
       return startRegistration(user, chatId, param === 'reg' ? '' : param, true);
     }
     return sendView(chatId, 'bosh', user, base, { url, label });

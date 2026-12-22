@@ -2,11 +2,11 @@
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
   S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat, myCut, likeCut, weekItems, dayLimit
-} from './core.js?v=20261222g';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222g';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261222g';
-import { RECIPES } from './recipes.js?v=20261222g';
-import { page, screenHtml, blocked } from './screens.js?v=20261222g';
+} from './core.js?v=20261222h';
+import { go as stepTo, back as stepBack, neighbor, locked, allowed, INTRO, TABS } from './nav.js?v=20261222h';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261222h';
+import { RECIPES } from './recipes.js?v=20261222h';
+import { page, screenHtml, blocked } from './screens.js?v=20261222h';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -31,6 +31,7 @@ function paintTop() {
 const place = () => ({ screen: S.screen, params: S.params, hist: S.hist });
 function enter(at, kind) {
   const from = S.screen;
+  if (!allowed(at.screen, S.user, S.isAdmin)) at = { screen: 'tanish', params: {}, hist: [] };
   if (at.screen !== from || kind) FX.next(kind || 'push', FX.pid);
   Object.assign(S, at); S.sheet = S.win = null;
   onEnter(from); draw();
@@ -51,7 +52,7 @@ function back() {
   if (S.screen === 'mahsulot' && S.d.edit < 0) { FX.next('unhero', S.params.pid); enterBack(at, 'unhero'); } else enterBack(at, a >= 0 && b >= 0 ? (b > a ? 'left' : 'right') : 'back');
   return true;
 }
-function enterBack(at, kind) { FX.kind = kind; const from = S.screen; Object.assign(S, at); onEnter(from); draw(); }
+function enterBack(at, kind) { if (!allowed(at.screen, S.user, S.isAdmin)) return enter(at, kind); FX.kind = kind; const from = S.screen; Object.assign(S, at); onEnter(from); draw(); }
 function onEnter(from) {
   const s = S.screen;
   if (from === 'ovoz' && s !== 'ovoz') stopVoice();
@@ -62,7 +63,6 @@ function onEnter(from) {
   if (['buyurtmalar', 'kuzatish', 'chek'].includes(s)) refreshOrders();
   if (s === 'guruh') refreshGroup();
   if (s === 'hissa') refreshShare();
-  if (isTab(s) && S.user) store.set('ob', 1);
 }
 function draft({ pid, edit = -1 }) { const p = P(pid); if (p && (S.d.pid !== pid || S.d.edit !== edit)) S.d = { pid, kg: 1, cut: myCut(p), nofat: false, edit: -1 }; }
 
@@ -142,7 +142,12 @@ async function api(action, data = {}, opts = {}) {
   if (!r.ok || !j.ok) { const e = new Error(WHY(j.code) || j.error || t('Xatolik', 'Ошибка')); e.code = j.code; fail(e); }
   return j.data;
 }
-const quiet = async (f) => { try { return await f(); } catch (e) { return undefined; } }; // the message was already shown by api()
+const quiet = async (f) => {
+  try { return await f(); } catch (e) { // the message was already shown by api()
+    if (e && e.code === 'register' && S.user && S.user.registered) { S.user.registered = false; enter({ screen: 'tanish', params: {}, hist: [] }, 'fade'); } // erased on another phone
+    return undefined;
+  }
+};
 
 let quoteT, quoteSeq = 0;
 function requestQuote(fast) { clearTimeout(quoteT); if (S.user) quoteT = setTimeout(getQuote, fast ? 0 : 260); }
@@ -278,7 +283,8 @@ const A = {
   open: (el) => openUrl(val(el)),
 
   // introduction and registration
-  skip: () => navigate('bosh', {}, 'push'),
+  regOpen: () => { S.form = { ...S.form, name: S.form.name || S.user.name || '', phone: S.form.phone || S.user.phone || '' }; haptic('select'); navigate('malumot'); },
+  regPhone: () => askContact((p) => { S.form.phone = p; haptic('success'); draw(); }),
   regSave: async () => {
     const f = S.form, first = !S.user.registered;
     if (String(f.name).trim().length < 2) { FX.shake('#ism'); return toast(t('Ismingizni yozing', 'Напишите имя')); }
@@ -288,7 +294,7 @@ const A = {
     if (!u) return draw();
     S.user = u; S.co.phone = ''; haptic('success');
     if (!first) { back(); return toast(t('Saqlandi', 'Сохранено')); }
-    S.win = { type: 'xush' }; draw(); setTimeout(() => { if (S.win && S.win.type === 'xush') navigate('bosh', {}, 'fade'); }, 1700);
+    S.win = { type: 'xush' }; draw(); setTimeout(openShop, 1500);
   },
 
   // catalogue
@@ -614,6 +620,11 @@ async function linked() {
   if (['toy', 'bonus', 'retsept', 'takliflar', 'buyurtmalar', 'aloqa'].includes(to)) return { screen: to, params: {} };
   return null;
 }
+// after registering the customer gets where the link was leading: a friend's order, a promo code, a cart
+async function openShop() {
+  const to = await linked(); if (S.screen !== 'malumot') return;
+  enter({ screen: 'bosh', params: {}, hist: [], ...to }, 'fade'); askHome(); if (S.cart.length) syncCart();
+}
 async function boot() {
   document.documentElement.lang = S.lang; paint();
   if (TG) {
@@ -632,12 +643,12 @@ async function boot() {
   document.documentElement.lang = S.lang;
   S.cart = S.cart.filter((i) => i && P(i.pid) && i.kg > 0 && CUTS[i.cut]);
   if (!S.settings.delivery.enabled) S.co.mode = 'olib';
-  const to = await linked(), intro = !to && needsIntro(S.user, S.orders, store.get('ob', 0));
+  const shut = locked(S.user, S.isAdmin), to = shut ? null : await linked();
   S.ready = true; FX.next('fade');
-  if (intro) S.screen = 'tanish';
+  if (shut) S.screen = 'tanish';
   else if (to) { Object.assign(S, { screen: to.screen, params: to.params, hist: to.hist || [] }); onEnter(''); }
   else onEnter('');
-  draw(); askHome(); if (S.cart.length) syncCart();
+  draw(); if (!shut) { askHome(); if (S.cart.length) syncCart(); }
   // pictures of the ways of cutting are ready before they are needed
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200)); idle(() => ['kubik', 'steyk', 'qiyma', 'kabob', 'shorva'].forEach((n) => { new Image().src = `/img/${n}.webp`; }));
 }

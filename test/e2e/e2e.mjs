@@ -2,7 +2,14 @@ import crypto from 'node:crypto';
 import { initData } from './sign.mjs';
 const B = `http://localhost:${process.env.PORT || 3999}`;
 const U1 = { id: 2000, first_name: 'Dilshod', language_code: 'uz' }, ADM = { id: 1000, first_name: 'Qoriev' }, U3 = { id: 3000, first_name: 'Qo‘shni' };
-const call = async (user, action, data = {}, start = '') => {
+// The shop is only for registered customers. These people are the exception: they are tested as newcomers.
+const NEW = new Set([3000, 3500, 5990, 5991]), known = new Set();
+async function knock(user, start) { // everybody else has registered before the test begins
+  if (!user || NEW.has(user.id) || known.has(user.id)) return; known.add(user.id);
+  await send(user, 'boot', {}, start); await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: `UPDATE qv_users SET registered = true WHERE id = ${Number(user.id)}` }) });
+}
+const call = async (user, action, data = {}, start = '') => { if (action !== 'boot' && action !== 'register' && typeof start === 'string') await knock(user, start); return send(user, action, data, start); };
+const send = async (user, action, data = {}, start = '') => {
   const r = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': user ? initData(user, undefined, typeof start === 'string' ? start : '', typeof start === 'string' ? undefined : start.age) : '' }, body: JSON.stringify({ action, ...data }) });
   return { status: r.status, ...(await r.json()) };
 };
@@ -146,9 +153,17 @@ m3 = await last3(); ok(m3.body.text.includes('faqat qassob'), '/admin denied to 
 // registration inside the app (public/app.js): same data, one step
 const UNEW = { id: 3500, first_name: 'Yangi' };
 r = await call(UNEW, 'boot'); ok(!r.data.user.registered && !r.data.user.phone, 'new customer is not registered yet');
+// nothing in the shop works before registration
+for (const a of 'quote parse order orders cancel confirm coming rate reviews cartSave favSave complaint payLink shareGet shareBook shareCancel subSave subDelete groupCreate groupGet groupJoin groupSubmit'.split(' ')) { r = await call(UNEW, a, { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], text: '2 kilo son', phone: '+998905556677' }); ok(r.status === 400 && r.code === 'register', `not registered: ${a} refused`, r); }
+r = await call(UNEW, 'profile', { lang: 'ru' }); ok(r.ok && r.data.lang === 'ru' && !r.data.registered, 'not registered: the language can be changed', r); await call(UNEW, 'profile', { lang: 'uz' });
 r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'boot'); r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'order', { items: [{ pid: 'suyak', kg: 0.5, cut: 'butun' }], mode: 'olib', phone: '+998 90 555 66 77', slot: 'tez', pay: 'naqd', tolerance: true });
-if (r.ok) { await call({ id: 5991, first_name: 'Bir Martalik' }, 'cancel', { id: r.data.id }); }
-r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'boot'); ok(r.data.user.registered && r.data.user.phone === '+998905556677', 'the first order registers the customer', r.data.user);
+ok(r.status === 400 && r.code === 'register', 'no order without registration', r);
+// somebody who ordered before registration became a must
+await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: `UPDATE qv_users SET phone = '+998905556677' WHERE id = 5991` }) });
+r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'boot'); ok(!r.data.user.registered, 'a phone without orders is not a registration');
+await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: `INSERT INTO qv_orders (user_id, status, stage, items) VALUES (5991, 'done', 4, '[]'::jsonb)` }) });
+r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'boot'); ok(r.data.user.registered, 'an old customer with an order is not asked again', r.data.user);
+r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'orders'); ok(r.ok, 'and his shop works', r); await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: `DELETE FROM qv_orders WHERE user_id = 5991` }) });
 r = await call(UNEW, 'register', { name: ' 1 ', phone: '+998901234567' }); ok(r.status === 400 && r.code === 'name', 'app registration: name needed', r);
 r = await call(UNEW, 'register', { name: 'Zilola', phone: '12' }); ok(r.status === 400 && r.code === 'phone', 'app registration: phone needed', r);
 await bot({ update_id: 900, message: { message_id: 900, chat: { id: 3500, type: 'private' }, from: UNEW, text: '/start' } });

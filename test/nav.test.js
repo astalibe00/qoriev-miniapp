@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { go, back, neighbor, needsIntro } from '../public/nav.js';
+import { go, back, neighbor, locked, allowed } from '../public/nav.js';
 
 const home = { screen: 'bosh', params: {}, hist: [] };
 const walk = (...steps) => steps.reduce((at, s) => go(at, ...(Array.isArray(s) ? s : [s])), home);
@@ -41,11 +41,13 @@ test('the introduction is one page: nothing beside or behind it', () => {
   assert.deepEqual([neighbor(at, 1), neighbor(at, -1), back(at)], [null, null, null]);
   assert.deepEqual(trail(go(at, 'bosh')), ['bosh']);
 });
-test('registered customers never see the introduction', () => {
-  assert.equal(needsIntro({ registered: true }), false);
-  assert.equal(needsIntro({ registered: false, phone: '+998901112233' }), false);
-  assert.equal(needsIntro({ registered: false }, [{ id: 1 }]), false);
-  assert.equal(needsIntro({ registered: false }, [], true), false);
-  assert.equal(needsIntro(null), false);
-  assert.equal(needsIntro({ registered: false }), true);
+test('the shop is only for registered customers', () => {
+  const U = { registered: true }, NEW = { registered: false, phone: '+998901112233' };
+  assert.equal(locked(U), false);
+  assert.deepEqual([locked(NEW), locked({}), locked(null)], [true, true, true]);
+  assert.equal(locked(NEW, true), false); // the butcher
+  for (const s of ['bosh', 'mahsulot', 'savat', 'rasmiy', 'guruh', 'takliflar', 'profil', 'til']) assert.deepEqual([allowed(s, NEW), allowed(s, U), allowed(s, null)], [false, true, false], s);
+  for (const s of ['tanish', 'malumot', 'manzil', 'xarita', 'maxfiy', 'oferta']) assert.equal(allowed(s, NEW), true, s);
+  // back from the form leads to the welcome page, not into the shop
+  assert.equal(back(go({ screen: 'tanish', params: {}, hist: [] }, 'malumot')).screen, 'tanish');
 });

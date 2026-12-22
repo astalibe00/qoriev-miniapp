@@ -6,7 +6,7 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 
 **Mijoz ilovasi** (`public/index.html`):
 - **Asosiy sahifalar.** Bosh (reklamalar, keyin narxlar), Savat, Buyurtma va Profil. Bo‘limlar orasida svayp bilan o‘tiladi. Telefonning "orqaga" harakati oldingi ekranga qaytaradi, ilova faqat bosh sahifadan yopiladi.
-- **Tanishtiruv.** Yangi mijozga bitta sahifa, bir marta. Ro‘yxatdan o‘tish shart emas: raqam faqat birinchi buyurtmada so‘raladi va buyurtma mijozni o‘zi ro‘yxatga oladi.
+- **Ro‘yxatdan o‘tish shart (ADR-008).** Do‘kon ism va telefon yozilgach ochiladi. Server ham ro‘yxatsiz so‘rovlarni rad etadi. Manzil ixtiyoriy.
 - **Savat.** Bir nechta mahsulot qo‘shish mumkin. 5 kg dan ulgurji narx o‘zi qo‘yiladi. Yetkazish narxi savatning o‘zida ko‘rinadi.
 - **Savdolashish.** Qassobning eng past narxi faqat serverda turadi, mijoz uni ko‘rmaydi.
 - **Xizmatlar va sovg‘a.** Yog‘siz qilish 10 000 so‘m, suyakni arralash 5 000 so‘m (arralash faqat suyak sotib olinsa). 8 kg dan ko‘p go‘sht olinsa, sovg‘a suyak beriladi.
@@ -139,7 +139,7 @@ GitHub’da har push’da ikkalasi avtomatik ishlaydi (`.github/workflows/test.y
 
 ## Ro‘yxatdan o‘tish (bot)
 
-Yangi mijoz /start bosganda bot 3 qadam so‘raydi: telefon (tugma bilan), ism va manzil (joylashuv yoki matn). Ma’lumotlar buyurtmaga o‘zi tushadi. Qayta o‘zgartirish: /royxat.
+Ro‘yxatdan ilovaning o‘zida ham, botda ham o‘tsa bo‘ladi. Yangi mijoz /start bosganda bot 3 qadam so‘raydi: telefon (tugma bilan), ism va manzil (joylashuv yoki matn). Ma’lumotlar buyurtmaga o‘zi tushadi. Qayta o‘zgartirish: /royxat.
 
 ## Yangilanish xabari (har bir versiyada)
 

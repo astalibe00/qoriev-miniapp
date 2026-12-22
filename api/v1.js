@@ -21,6 +21,8 @@ import { allow, must, over, burst, visitor, note, intruder, securityState, forge
 export const config = { maxDuration: 60 };
 
 const str = (v, n = 200) => String(v == null ? '' : v).slice(0, n);
+// what an unregistered customer may do; everything else waits for a name and a phone number (ADR-008)
+const OPEN = new Set(['boot', 'register', 'profile', 'forget']);
 const oid = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 2147483648 ? Number(v) : 0); // an id, or one that is nobody's
 
 function sanitizeAddresses(list) {
@@ -59,6 +61,11 @@ const actions = {
     const out = { settings: publicSettings(settings), products, payments: !!PAY_TOKEN, now: localNow().ymd, reviews: await reviewSummary() };
     try { out.bot = (await getMe()).username; } catch (e) { out.bot = ''; }
     if (!ctx.user) return out;
+    // whoever ordered before registration became a must is already known
+    if (!ctx.user.registered && ctx.user.phone && ctx.user.name && !ctx.user.forgotten) {
+      const r = await sql`UPDATE qv_users SET registered = true, reg_step = NULL WHERE id = ${ctx.user.id} AND EXISTS (SELECT 1 FROM qv_orders WHERE user_id = ${ctx.user.id}) RETURNING id`;
+      if (r[0]) ctx.user.registered = true;
+    }
     const subs = await sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
     const [{ done }] = await sql`SELECT count(*)::int AS done FROM qv_orders WHERE user_id = ${ctx.user.id} AND status = 'done'`;
     const share = settings.share.enabled ? await shareState(ctx.user.id) : { enabled: false };
@@ -514,6 +521,7 @@ export default async function handler(req, res) {
     } else {
       fn = own(actions, action);
       if (fn && action !== 'boot' && !ctx.user) return res.status(401).json({ error: 'Ilovani Telegram orqali oching' });
+      if (fn && ctx.user && !ctx.user.registered && !OPEN.has(action) && !isAdmin(ctx.user.id)) throw new UserError('register', ctx.user.lang === 'ru' ? 'Сначала зарегистрируйтесь' : 'Avval ro‘yxatdan o‘ting');
     }
     if (!fn) return res.status(404).json({ error: 'Noma’lum amal' });
     const data = await fn(ctx, body);

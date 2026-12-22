@@ -32,7 +32,8 @@ export function neighbor(at, dir) {
   return b ? { screen: b.screen, params: b.params, how: 'back' } : null;
 }
 
-// Introduction is only for people the shop does not know yet.
-export function needsIntro(user, orders = [], seen = false) {
-  return !!user && !user.registered && !user.phone && !orders.length && !seen;
-}
+// The shop is only for registered customers (ADR-008); the server refuses the rest as well (api/v1.js).
+// Before that: the welcome page, the form, the map for its address, and the texts one agrees to.
+const FREE = [...INTRO, 'malumot', 'manzil', 'xarita', 'maxfiy', 'oferta'];
+export const locked = (user, admin = false) => !admin && !(user && user.registered);
+export const allowed = (screen, user, admin) => !locked(user, admin) || FREE.includes(screen);
