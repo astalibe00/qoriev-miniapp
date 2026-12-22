@@ -3,8 +3,8 @@ import {
   S, TG, TABS, isTab, store, t, esc, fmt, som, num, kgT, low, real, noEmoji, dateT, ymdT, hhmm, weekdays, clock, now, plusDays, evening, slots, slotText,
   P, pname, cutName, isSaw, isOut, unitPrice, pic, bundlePic, itemSub, itemLine, bundleSum, estimate, giftBone, checkoutItems, quoteNow, activeOrders, orderOf, phoneOf, weddingKg, padState, photoUrl,
   stageNames, stageNotes, statusWord, orderSum, dueOf, favs, favAt, cookMeat, weekItems, dayLimit, dayName, monthName
-} from './core.js?v=20261222c';
-import { RECIPES } from './recipes.js?v=20261222c';
+} from './core.js?v=20261222d';
+import { RECIPES } from './recipes.js?v=20261222d';
 
 /* ---------- building blocks ---------- */
 const I = {
@@ -122,7 +122,7 @@ const orderCard = (o) => {
 
 export const SCREENS = {
   // grey shapes of the home screen while the shop loads: a returning customer sees only this, then the menu
-  yuklash: () => scr('yuklash', `<div class="main skel"><div class="fx"><i style="width:48px;height:48px;border-radius:50%"></i><i style="width:150px;height:22px"></i></div><i style="height:58px;border-radius:20px"></i><i style="height:22px;width:170px"></i><i style="height:184px;border-radius:32px"></i><div class="cards"><i style="height:240px;border-radius:28px"></i><i style="height:240px;border-radius:28px"></i></div></div>`),
+  yuklash: () => scr('yuklash', `<div class="main skel"><div class="fx"><i style="width:48px;height:48px;border-radius:50%"></i><i style="width:150px;height:22px"></i></div><i style="height:58px;border-radius:20px"></i><i style="height:22px;width:170px"></i><i style="height:44px;width:78%;border-radius:22px"></i><div class="cards"><i style="height:250px;border-radius:28px"></i><i style="height:250px;border-radius:28px"></i><i style="height:250px;border-radius:28px"></i><i style="height:250px;border-radius:28px"></i></div></div>`),
   xato: () => scr('xato', `<div class="mid">${disc('alert')}<h2>${t('Ilova ochilmadi', 'Не удалось открыть')}</h2><p>${esc(S.fatal)}</p>${btn(t('Qayta urinish', 'Повторить'), 'reload', { i: 'repeat' })}</div>`),
 
   tanish: () => scr('tanish', `<div class="ob1"><img class="obmeat" src="/img/son.webp" alt=""><div class="stg"><span class="hi">${t('Xush kelibsiz!', 'Добро пожаловать!')}</span><h1>Qoriev's</h1><p>${t('Har kuni ertalab so‘yilgan halol mol go‘shti.', 'Халяльная говядина утреннего забоя, каждый день.')}</p><ul>${[['cut', t('Xohlagandek kesib beramiz', 'Нарежем как скажете')], ['chat', t('Narxini qassob bilan kelishasiz', 'О цене договоритесь с мясником')], ['truck', t('Tarozida tortib, uyingizga olib boramiz', 'Взвесим и привезём домой')]].map(([i, l]) => `<li>${ic(i, 22, '#fff')}${l}</li>`).join('')}</ul>${btn(t('Go‘shtni ko‘rish', 'Посмотреть мясо'), 'skip', { white: 1 })}</div></div>`, { bg: 'dark' }),
