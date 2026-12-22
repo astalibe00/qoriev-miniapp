@@ -391,6 +391,19 @@ const admin = {
     await sql`UPDATE qv_products SET cost_price = ${Math.max(0, Math.round(Number(p.cost_price) || 0))} WHERE id = ${id}`;
     return getProducts(true);
   },
+  // the price of one product and its discount, apart from the long product form
+  async price(ctx, b) {
+    const id = str(b.id, 40), int = (v) => Math.max(0, Math.round(Number(v) || 0)), p = (await getProducts(true)).find((x) => x.id === id);
+    if (!p) throw new UserError('id', 'Mahsulot topilmadi');
+    const price = int(b.price), sale = int(b.sale_price), w = b.wholesale_price == null ? p.wholesale_price : int(b.wholesale_price), until = String(b.sale_until || '');
+    if (price < 1000 || price > 5000000) throw new UserError('price', 'Narxni to‘liq yozing, masalan 108000');
+    if (sale && sale >= price) throw new UserError('sale', 'Chegirmadagi narx oddiy narxdan past bo‘lsin');
+    if (sale && sale < price * 0.3) throw new UserError('sale', 'Chegirma 70% dan oshmasin. Narxni tekshiring');
+    if (w && w >= price) throw new UserError('wholesale', 'Ulgurji narx oddiy narxdan past bo‘lsin');
+    if (sale && until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || isNaN(Date.parse(until)) || until < localNow().ymd)) throw new UserError('until', 'Chegirma kunini tekshiring');
+    await sql`UPDATE qv_products SET price = ${price}, wholesale_price = ${w}, sale_price = ${sale}, sale_until = ${sale && until ? until : null}::date WHERE id = ${id}`;
+    return getProducts(true);
+  },
   async productPhoto(ctx, b) {
     const { fileId } = await uploadPhoto(b.photo, `🖼 ${str(b.id, 40)}`);
     await sql`UPDATE qv_products SET photo = ${fileId} WHERE id = ${str(b.id, 40)}`;
@@ -468,7 +481,7 @@ async function stats() {
 // the only requests that may be large
 const PHOTO = new Set(['complaint', 'admin.weigh', 'admin.productPhoto', 'admin.post', 'admin.upload']);
 // written to the journal: what changes money, data or access
-const JOURNAL = { settings: () => '', costs: () => '', product: (b) => b.product && b.product.id, promoSave: (b) => b.promo && b.promo.code, promoDelete: (b) => b.code, block: (b) => `${b.userId} ${b.blocked ? 'bloklandi' : 'ochildi'}`, noShow: (b) => '#' + b.id,
+const JOURNAL = { settings: () => '', costs: () => '', product: (b) => b.product && b.product.id, price: (b) => `${str(b.id, 40)}: ${Number(b.price) || 0}${Number(b.sale_price) ? `, chegirmada ${Number(b.sale_price)}${b.sale_until ? ` (${str(b.sale_until, 10)} gacha)` : ''}` : ''}`, promoSave: (b) => b.promo && b.promo.code, promoDelete: (b) => b.code, block: (b) => `${b.userId} ${b.blocked ? 'bloklandi' : 'ochildi'}`, noShow: (b) => '#' + b.id,
   stock: (b) => `${b.id}: ${b.kg == null || b.kg === '' ? 'hisobsiz' : b.kg + ' kg'}`, reviewSet: (b) => `#${b.id} ${b.ok ? 'ko‘rsatildi' : 'yashirildi'}`, cancel: (b) => '#' + b.id, stage: (b) => `#${b.id} → ${b.stage}`, weigh: (b) => `#${b.id}: ${(Array.isArray(b.kgs) ? b.kgs : []).join(', ')} kg`, shareCancel: (b) => '#' + b.id, backup: () => 'barcha ma’lumotlar', announce: (b) => (b.send ? 'yuborildi' : null),
   adSend: (b) => (b.me ? null : `${b.id} hammaga`), post: (b) => (b.broadcast ? 'hammaga yuborildi' : 'ilovaga'), messageUser: (b) => String(b.userId) };
 const own = (o, k) => (Object.hasOwn(o, k) && typeof o[k] === 'function' ? o[k] : null);

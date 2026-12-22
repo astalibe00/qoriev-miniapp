@@ -37,7 +37,7 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 **Qassob paneli** (`/admin.html`, botda `/admin`):
 - **Botda reklama.** Tayyor bannerni tanlab, avval o‘ziga, keyin hammaga yuborish. Kuniga bittadan, rad etganlarga bormaydi.
 - **Buyurtmalar.** Qabul qilish, tortish (aniq kg va tarozi rasmi), yo‘lga chiqarish, yetkazildi deb belgilash, bekor qilish, mijozga yozish.
-- **Mahsulotlar.** Narx, qoldiq (bor / kam / tugadi), ulgurji narx, rasm, kesish turlari.
+- **Mahsulotlar.** Eng tepada «Narx va chegirma»: narx, ulgurji narx, chegirma (foiz yoki aniq narx) va muddati. Pastda qoldiq (bor / kam / tugadi), rasm, kesish turlari.
 - **Sozlamalar.** Hammasi shu yerdan o‘zgaradi, kod yozish shart emas:
   - bozor nomi, rasta, telefon, ish vaqti, rastaning joylashuvi;
   - xizmat narxlari, yetkazish zonalari;

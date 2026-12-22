@@ -2,11 +2,11 @@
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
   S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat, myCut, likeCut, weekItems, dayLimit
-} from './core.js?v=20261222e';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222e';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261222e';
-import { RECIPES } from './recipes.js?v=20261222e';
-import { page, screenHtml, blocked } from './screens.js?v=20261222e';
+} from './core.js?v=20261222f';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222f';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261222f';
+import { RECIPES } from './recipes.js?v=20261222f';
+import { page, screenHtml, blocked } from './screens.js?v=20261222f';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 

@@ -1,5 +1,5 @@
 // State, words and arithmetic shared by the screens (screens.js) and the actions (app.js).
-import { TABS, isTab } from './nav.js?v=20261222e';
+import { TABS, isTab } from './nav.js?v=20261222f';
 
 export const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -76,7 +76,8 @@ export const CUTS = { kubik: ['Kubik', 'Кубиками'], qiyma: ['Qiyma', 'Ф
 export const cutName = (c) => { const x = CUTS[c] || ['', '']; return t(x[0], x[1]); };
 export const isSaw = (i) => !!i.saw || i.cut === 'arra';
 export const isOut = (p) => !p || p.stock === 'tugadi' || !(p.price > 0) || (p.left != null && p.left < 0.5);
-export const unitPrice = (p, kg) => (p.wholesale_kg > 0 && p.wholesale_price > 0 && kg >= p.wholesale_kg ? p.wholesale_price : p.price);
+export const unitPrice = (p, kg) => (p.wholesale_kg > 0 && p.wholesale_price > 0 && kg >= p.wholesale_kg ? Math.min(p.price, p.wholesale_price) : p.price);
+export const offPct = (p) => (p && p.old > p.price ? Math.max(1, Math.round((1 - p.price / p.old) * 100)) : 0); // a discount: price is already the lower one, old is the usual
 export const defaultCut = (p) => { const c = p.cuts && p.cuts.length ? p.cuts : ['butun']; return c.includes('butun') ? 'butun' : c[0]; };
 // the way this customer had this meat cut last time: kept on the phone, else taken from the last order
 export const likeCut = (pid, cut) => { if (CUTS[cut]) store.set('cuts', { ...store.get('cuts', {}), [pid]: cut }); };

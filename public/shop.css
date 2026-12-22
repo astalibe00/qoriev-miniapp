@@ -320,3 +320,4 @@ svg.i{overflow:visible}svg.i.tap{animation:ihop .5s var(--spr)}
 @media (max-height:620px){.herob{height:220px}.herob q-pic{width:214px;height:214px}.kd{height:170px}.offb{min-height:96px}.offb strong{font-size:40px}.pad{gap:12px;padding-top:6px}.pad .btn{min-height:50px}.key{height:40px}.keys{padding-top:6px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-height:760px){.car .offer{height:126px}.car .offer img:not(.ph){--s:150px!important}.car .ot .big{font-size:32px}.car .ot .big.s,.car .ot .big.xs{font-size:26px}}
+.off{position:absolute;left:10px;top:10px;padding:6px 10px;border-radius:10px;background:#111;color:#fff;font-size:13px;font-weight:700}.card strong .strk{font-size:13px;font-weight:500;white-space:nowrap}.tag.on{background:#111;color:#fff}

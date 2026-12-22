@@ -451,6 +451,27 @@ await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } });
 r = await call(ADM, 'admin.videoOff'); ok(r.ok && !r.data.todayPost.video, 'video taken down');
 }
 
+// price and discount of one product
+console.log('discounts');
+{
+  const D = { id: 9600, first_name: 'Chegirma' }, day = (n) => new Date(Date.now() + 5 * 3600e3 + n * 86400e3).toISOString().slice(0, 10), son = async () => (await call(D, 'boot')).data.products.find((x) => x.id === 'son');
+  const set = (x) => call(ADM, 'admin.price', { id: 'son', price: 110000, wholesale_price: 104000, ...x });
+  const was = (await call(ADM, 'admin.boot')).data.products.find((x) => x.id === 'son');
+  r = await call(D, 'admin.price', { id: 'son', price: 5000 }); ok(r.status === 403, 'a customer cannot change prices');
+  for (const [x, why] of [[{ price: 108 }, 'typo'], [{ price: 110000, sale_price: 110000 }, 'not lower'], [{ sale_price: 9900 }, 'too low'], [{ wholesale_price: 120000 }, 'wholesale above'], [{ sale_price: 99000, sale_until: day(-1) }, 'past day'], [{ sale_price: 99000, sale_until: "1' OR 1=1" }, 'bad day']]) { r = await set(x); ok(r.status === 400, 'refused: ' + why, r); }
+  r = await set({}); let p = await son(); ok(r.ok && p.price === 110000 && !p.old && p.wholesale_price === 104000, 'new price reaches customers at once', p);
+  r = await set({ sale_price: 99000, sale_until: day(2) }); p = await son(); ok(p.price === 99000 && p.old === 110000 && p.sale_until === day(2) && !p.wholesale_kg && p.sale_price === undefined && p.cost_price == null, 'discount: lower price, old one crossed out, dearer wholesale hidden', p);
+  const panel = r.data.find((x) => x.id === 'son'); ok(panel.price === 110000 && panel.sale_price === 99000 && panel.sale_until === day(2), 'the panel keeps both prices', panel);
+  r = await call(D, 'quote', { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], mode: 'olib' }); ok(r.data.raw === 198000, 'the cart counts the discount', r.data.raw);
+  r = await call(D, 'quote', { items: [{ pid: 'son', kg: 6, cut: 'kubik' }], mode: 'olib' }); ok(r.data.raw === 594000, 'also from the wholesale weight', r.data.raw);
+  const o9 = await call(D, 'order', { items: [{ pid: 'son', kg: 1, cut: 'butun' }], mode: 'olib', phone: '+998901239600', slot: 'tez', pay: 'naqd', tolerance: true }); ok(o9.ok && o9.data.items[0].unit === 99000, 'the order is made at the discount price', o9);
+  r = await call(ADM, 'admin.ads'); ok(r.data.list[0].id === 'chegirma' && /<s>110 000<\/s> <b>99 000/.test(r.data.list[0].text), 'the discount becomes the first banner', r.data.list[0]);
+  await q("UPDATE qv_products SET sale_until = (now() AT TIME ZONE 'Asia/Tashkent')::date WHERE id = 'son'"); ok((await son()).price === 99000, 'works through its last day');
+  await q("UPDATE qv_products SET sale_until = (now() AT TIME ZONE 'Asia/Tashkent')::date - 1 WHERE id = 'son'"); p = await son(); ok(p.price === 110000 && !p.old && p.wholesale_price === 104000, 'ends by itself the day after', p);
+  r = await set({ sale_price: 100000, sale_until: '' }); ok((await son()).old === 110000, 'without an end day');
+  if (o9.ok) { await call(D, 'cancel', { id: o9.data.id }); }
+  await call(ADM, 'admin.price', { id: 'son', price: was.price, wholesale_price: was.wholesale_price }); ok((await son()).price === was.price && !(await son()).old, 'taken off');
+}
 console.log('attacks');
 {
 const H = { id: 9400, first_name: 'Hacker', language_code: 'uz' }, O = { id: 9401, first_name: 'Egasi' }, C = { id: 9402, first_name: 'Dilnoza', last_name: 'Xolova', username: 'dilnoza' };
