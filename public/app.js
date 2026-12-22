@@ -2,11 +2,11 @@
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
   S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat
-} from './core.js?v=20261222a';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222a';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261222a';
-import { RECIPES } from './recipes.js?v=20261222a';
-import { page, screenHtml, blocked } from './screens.js?v=20261222a';
+} from './core.js?v=20261222b';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222b';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261222b';
+import { RECIPES } from './recipes.js?v=20261222b';
+import { page, screenHtml, blocked } from './screens.js?v=20261222b';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -366,7 +366,7 @@ const A = {
   },
 
   // the customer's own data, erased at once (lib/guard.js on the server)
-  forgetAsk: () => { haptic('warning'); openSheet({ type: 'ochir', err: '' }); },
+  forgetAsk: () => { haptic('warning'); openSheet({ type: 'unut', err: '' }); },
   forgetDo: async () => {
     const s = S.sheet; if (s.busy) return; s.busy = true; s.err = ''; draw();
     try { await api('forget', {}, { silent: true }); } catch (e) { s.busy = false; s.err = e.message; haptic('error'); return draw(); }
