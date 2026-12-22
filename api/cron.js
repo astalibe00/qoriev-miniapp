@@ -3,21 +3,30 @@ import { announceStep } from '../lib/announce.js';
 import { closeStale } from '../lib/orders.js';
 import { sendBackup } from '../lib/backup.js';
 import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
+import { lockDb, sweep } from '../lib/guard.js';
 import { runJobs } from '../lib/jobs.js';
 import { encodeCart, localNow, CUTS } from '../lib/logic.js';
+
+function inTime(req) {
+  if (process.env.QV_ANY_HOUR) return true; // tests
+  const job = new URL(req.url, 'http://x').searchParams.get('job') || 'daily', h = new Date().getUTCHours();
+  return job === 'tick' ? h >= 4 && h <= 17 : job === 'evening' ? h === 11 || h === 12 : h === 3 || h === 4;
+}
 
 // Runs every morning (vercel.json): weekly reminders and the optional Friday reminder.
 export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
   if (secret) { if (!safeEqual(req.headers.authorization || '', 'Bearer ' + secret)) return res.status(401).end(); }
-  // without CRON_SECRET only Vercel's scheduler is let in, and every step below runs at most once a day anyway
-  else if (!/^vercel-cron\//.test(String(req.headers['user-agent'] || ''))) return res.status(401).end();
+  // Without CRON_SECRET anybody can call himself "vercel-cron". Every step runs at most once a day anyway, and here
+  // it is also held to its own hours (vercel.json), so nobody can wake the customers at night.
+  else if (!/^vercel-cron\//.test(String(req.headers['user-agent'] || '')) || !inTime(req)) return res.status(401).end();
   if (!hasDb) return res.status(200).json({ skipped: 'no db' });
   await ensureDb();
   const base = appUrl(req), now = localNow();
-  const job = String((req.query && req.query.job) || new URL(req.url, 'http://x').searchParams.get('job') || 'daily');
+  const job = new URL(req.url, 'http://x').searchParams.get('job') || 'daily';
   if (job === 'tick') return res.status(200).json({ ok: true, ...(await runJobs(base)) });
   if (job === 'evening') return res.status(200).json(await eveningAlert(base, now));
+  for (const f of [lockDb, sweep]) await f().catch((e) => console.error('guard', e.message));
   const closed = await closeStale(base, 50);
   const products = Object.fromEntries((await getProducts()).map((p) => [p.id, p]));
   let sent = 0;

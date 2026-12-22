@@ -7,9 +7,9 @@ const PART = 3 * 1024 * 1024, MAX = 20 * 1024 * 1024;
 let kept = { id: '', buf: null };
 
 async function load(id) {
-  if (kept.id === id) return kept.buf;
   const s = await getSettings();
-  if (!s.todayPost || s.todayPost.video !== id) return null;
+  if (!s.todayPost || s.todayPost.video !== id) return null; // also when it was taken down a minute ago
+  if (kept.id === id) return kept.buf;
   const f = await tg('getFile', { file_id: id });
   if (!/^(videos|video_notes|animations|documents)\/[\w.-]+\.(mp4|mov|m4v)$/i.test(String(f.file_path || '')) || Number(f.file_size) > MAX) return null;
   const r = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${f.file_path}`);

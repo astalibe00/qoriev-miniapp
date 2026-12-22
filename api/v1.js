@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { sql, ensureDb, hasDb, getSettings, saveSettings, setSettingKey, getProducts, upsertUser, getUser, orderOut, userOut, dbErrorText } from '../lib/db.js';
+import { sql, ensureDb, hasDb, getSettings, saveSettings, setSettingKey, getProducts, upsertUser, getUser, orderOut, userOut, publicUser, publicSettings, publicOrder, dbErrorText } from '../lib/db.js';
 import { verifyInitData, isAdmin, appUrl, uploadPhoto, tg, tgSafe, getMe, PAY_TOKEN, BOT_TOKEN, ADMIN_IDS } from '../lib/tg.js';
 import { quote, createOrder, setStage, weigh, cancel, clientCancel, confirmWeight, userOrders, cleanPhone, closeStale, noShow, setBlocked, UserError } from '../lib/orders.js';
 import { invoiceLink } from '../lib/payments.js';
@@ -13,15 +13,17 @@ import { moneyByDay, dayReport, reportText } from '../lib/report.js';
 import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
 import { haggleTurn, cartKey, limitWords } from '../lib/haggle.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
-import { esc } from '../lib/esc.js';
+import { esc, line } from '../lib/esc.js';
+import { allow, must, over, burst, visitor, note, intruder, securityState, forgetUser, SlowDown } from '../lib/guard.js';
 
 export const config = { maxDuration: 60 };
 
 const str = (v, n = 200) => String(v == null ? '' : v).slice(0, n);
+const oid = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 2147483648 ? Number(v) : 0); // an id, or one that is nobody's
 
 function sanitizeAddresses(list) {
   return (Array.isArray(list) ? list : []).slice(0, 5).map((a) => ({
-    text: str(a && a.text, 200), note: str(a && a.note, 200),
+    text: line(a && a.text), note: line(a && a.note),
     lat: Number.isFinite(Number(a && a.lat)) ? Number(a.lat) : null, lng: Number.isFinite(Number(a && a.lng)) ? Number(a.lng) : null
   })).filter((a) => a.text || a.lat != null);
 }
@@ -37,9 +39,10 @@ function mergeLines(items) {
 }
 
 async function groupView(code, user) {
+  if (await over(`group:${user.id}`, 10)) throw new SlowDown(); // too many wrong codes: no answer about any
   const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
   const g = rows[0];
-  if (!g) throw new UserError('not_found', 'Guruh topilmadi');
+  if (!g) { await must(`group:${user.id}`, 10, 600); throw new UserError('not_found', 'Guruh topilmadi'); } // codes cannot be tried one by one
   const all = mergeLines(g.members.flatMap((m) => m.items || []));
   const q = all.length ? await quote(user, { items: all, mode: 'olib' }) : null;
   if (q) delete q.floor;
@@ -51,15 +54,13 @@ async function groupView(code, user) {
 const actions = {
   async boot(ctx, b) {
     const [settings, products] = await Promise.all([getSettings(), getProducts()]);
-    const { report, ...open } = settings; // the butcher's own settings stay with him
-    const out = { settings: open, products, payments: !!PAY_TOKEN, now: localNow().ymd, reviews: await reviewSummary() };
+    const out = { settings: publicSettings(settings), products, payments: !!PAY_TOKEN, now: localNow().ymd, reviews: await reviewSummary() };
     try { out.bot = (await getMe()).username; } catch (e) { out.bot = ''; }
     if (!ctx.user) return out;
     const subs = await sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
     const [{ done }] = await sql`SELECT count(*)::int AS done FROM qv_orders WHERE user_id = ${ctx.user.id} AND status = 'done'`;
     const share = settings.share.enabled ? await shareState(ctx.user.id) : { enabled: false };
-    const { cart, cart_at, cart_nudged, ...user } = ctx.user;
-    return { ...out, user, isAdmin: isAdmin(ctx.user.id), orders: await userOrders(ctx.user.id), subs, doneCount: done, startParam: ctx.startParam, share };
+    return { ...out, user: publicUser(ctx.user), isAdmin: isAdmin(ctx.user.id), orders: (await userOrders(ctx.user.id)).map(publicOrder), subs, doneCount: done, startParam: ctx.startParam, share };
   },
   // Prices and haggling. `hg` is one turn of the conversation with the butcher (lib/haggle.js):
   // 'offer' (customer's price), 'soft' ("arzonroq bo'lmaydimi?"), 'accept' (his last price), 'reset'.
@@ -106,15 +107,15 @@ const actions = {
     return { ...q, bargain };
   },
   async parse(ctx, b) { return parseOrderText(str(b.text, 500), await getProducts()); },
-  async order(ctx, b) { const { groupCode, ...rest } = b; return createOrder(ctx.user, { ...rest, appUrl: ctx.appUrl }); },
-  async orders(ctx) { return userOrders(ctx.user.id); },
-  async cancel(ctx, b) { return clientCancel(ctx.user, b.id, ctx.appUrl); },
-  async confirm(ctx, b) { return confirmWeight(ctx.user, b.id, !!b.accept, ctx.appUrl); },
+  async order(ctx, b) { const { groupCode, ...rest } = b; await must(`order:${ctx.user.id}`, 20, 3600); return publicOrder(await createOrder(ctx.user, { ...rest, appUrl: ctx.appUrl })); },
+  async orders(ctx) { return (await userOrders(ctx.user.id)).map(publicOrder); },
+  async cancel(ctx, b) { return publicOrder(await clientCancel(ctx.user, b.id, ctx.appUrl)); },
+  async confirm(ctx, b) { return publicOrder(await confirmWeight(ctx.user, b.id, !!b.accept, ctx.appUrl)); },
   async coming(ctx, b) {
     const now = Date.now();
     // once per 10 minutes per order, and only while it is open: no spamming the butcher
     const rows = await sql`UPDATE qv_orders SET times = COALESCE(times, '{}'::jsonb) || jsonb_build_object('c', ${now}::bigint)
-      WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} AND status = 'active'
+      WHERE id = ${oid(b.id)} AND user_id = ${ctx.user.id} AND status = 'active'
         AND COALESCE((times->>'c')::bigint, 0) < ${now - 600000}::bigint RETURNING *`;
     if (!rows[0]) return { ok: true, skipped: true };
     await notifyAdminsText(`🚶 #${rows[0].id}: mijoz rastaga yo‘lga chiqdi${b.minutes ? ` (~${Number(b.minutes)} daqiqa)` : ''}. ${esc(rows[0].name || '')}`);
@@ -122,11 +123,11 @@ const actions = {
   },
   async rate(ctx, b) {
     const r = Math.max(1, Math.min(5, Number(b.rating) || 5));
-    const rows = await sql`UPDATE qv_orders SET rating = ${r}, review = ${str(b.review, 500)}
-      WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id} AND status = 'done' AND rating IS NULL RETURNING *`;
+    const rows = await sql`UPDATE qv_orders SET rating = ${r}, review = ${line(b.review, 500)}
+      WHERE id = ${oid(b.id)} AND user_id = ${ctx.user.id} AND status = 'done' AND rating IS NULL RETURNING *`;
     if (!rows[0]) throw new UserError('not_found', 'Faqat yakunlangan buyurtmani bir marta baholash mumkin');
-    if (r <= 3 || b.review) await notifyAdminsText(`⭐ #${rows[0].id}: ${'★'.repeat(r)}${'☆'.repeat(5 - r)}${b.review ? '\n' + esc(str(b.review, 500)) : ''}`, b.review ? { reply_markup: reviewKb(rows[0].id) } : {});
-    return orderOut(rows[0]);
+    if (r <= 3 || b.review) await notifyAdminsText(`⭐ #${rows[0].id}: ${'★'.repeat(r)}${'☆'.repeat(5 - r)}${b.review ? '\n' + esc(rows[0].review) : ''}`, b.review ? { reply_markup: reviewKb(rows[0].id) } : {});
+    return publicOrder(orderOut(rows[0]));
   },
   async reviews(ctx, b) { return productReviews(str(b.pid, 40), b.before); },
   // What is in the cart now, so a forgotten one can be remembered once (lib/jobs.js). The same cart is not "new" again.
@@ -142,9 +143,9 @@ const actions = {
     return favs;
   },
   async complaint(ctx, b) {
-    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${oid(b.id)} AND user_id = ${ctx.user.id}`;
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
-    const text = str(b.text, 1000);
+    const text = line(b.text, 1000);
     if (text.length < 3 && !b.photo) throw new UserError('empty', 'Muammoni yozing yoki rasm qo‘shing');
     const [{ perOrder, perDay }] = await sql`SELECT count(*) FILTER (WHERE order_id = ${rows[0].id})::int AS "perOrder",
         count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS "perDay" FROM qv_complaints WHERE user_id = ${ctx.user.id}`;
@@ -157,6 +158,7 @@ const actions = {
     return { ok: true };
   },
   async payLink(ctx, b) {
+    await must(`pay:${ctx.user.id}`, 20, 600);
     const kind = b.kind === 'dep' || b.kind === 'share' ? b.kind : 'order';
     return invoiceLink(kind, b.id, ctx.user.id);
   },
@@ -164,23 +166,34 @@ const actions = {
   async shareBook(ctx, b) { return bookShare(ctx.user, b); },
   async shareCancel(ctx, b) { return cancelShare(b.id, ctx.user.id); },
   async profile(ctx, b) {
+    await must(`profile:${ctx.user.id}`, 60, 600);
     const lang = b.lang === 'ru' ? 'ru' : 'uz';
     const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening), cart: b.notif ? b.notif.cart !== false : true };
     const rows = await sql`UPDATE qv_users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${cleanPhone(b.phone)}, ''), phone),
       addresses = ${JSON.stringify(sanitizeAddresses(b.addresses))}::jsonb WHERE id = ${ctx.user.id} RETURNING *`;
-    return userOut(rows[0]);
+    return publicUser(userOut(rows[0]));
+  },
+  // The customer's own data, erased at his word (lib/guard.js). Not while the butcher still has to bring him something.
+  async forget(ctx) {
+    const [{ o }] = await sql`SELECT count(*)::int AS o FROM qv_orders WHERE user_id = ${ctx.user.id} AND status = 'active'`;
+    const [{ h }] = await sql`SELECT count(*)::int AS h FROM qv_shares WHERE user_id = ${ctx.user.id} AND status = 'active'`;
+    if (o || h) throw new UserError('active', ctx.user.lang === 'ru' ? 'У вас есть открытый заказ. Удалить можно после его завершения' : 'Ochiq buyurtmangiz bor. U yakunlangach o‘chirish mumkin');
+    await must(`forget:${ctx.user.id}`, 3, 86400);
+    await forgetUser(ctx.user.id); await note(ctx.user.id, 'forget');
+    return { ok: true };
   },
   // Name, phone and address in one step, right in the app: the same data the bot asks for (lib/register.js).
   // Also used later to change them. A half-finished registration in the chat is closed, with its keyboard.
   async register(ctx, b) {
-    const name = str(b.name, 200).replace(/\s+/g, ' ').trim().slice(0, 40), phone = cleanPhone(b.phone);
+    await must(`register:${ctx.user.id}`, 20, 3600);
+    const name = line(b.name, 40), phone = cleanPhone(b.phone);
     if (name.length < 2 || !/\p{L}/u.test(name)) throw new UserError('name', 'Ismingizni harflar bilan yozing');
     if (!phone) throw new UserError('phone', 'Telefon raqamingizni to‘g‘ri kiriting');
     const [addr] = b.address ? sanitizeAddresses([b.address]) : [];
     const list = addr ? sanitizeAddresses([addr, ...(ctx.user.addresses || []).filter((a) => a.text !== addr.text)]) : ctx.user.addresses || [];
-    const rows = await sql`UPDATE qv_users SET name = ${name}, phone = ${phone}, addresses = ${JSON.stringify(list)}::jsonb, registered = true, reg_step = NULL WHERE id = ${ctx.user.id} RETURNING *`;
+    const rows = await sql`UPDATE qv_users SET name = ${name}, phone = ${phone}, addresses = ${JSON.stringify(list)}::jsonb, registered = true, forgotten = false, reg_step = NULL WHERE id = ${ctx.user.id} RETURNING *`;
     if (ctx.user.reg_step) await tgSafe('sendMessage', { chat_id: ctx.user.id, text: ctx.user.lang === 'ru' ? '✅ Готово, вы зарегистрированы.' : '✅ Tayyor, ro‘yxatdan o‘tdingiz.', reply_markup: { remove_keyboard: true } });
-    return userOut(rows[0]);
+    return publicUser(userOut(rows[0]));
   },
   async subSave(ctx, b) {
     const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
@@ -192,7 +205,7 @@ const actions = {
     return sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
   },
   async subDelete(ctx, b) {
-    await sql`UPDATE qv_subscriptions SET active = false WHERE id = ${Number(b.id)} AND user_id = ${ctx.user.id}`;
+    await sql`UPDATE qv_subscriptions SET active = false WHERE id = ${oid(b.id)} AND user_id = ${ctx.user.id}`;
     return sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
   },
   async groupCreate(ctx, b) {
@@ -200,15 +213,17 @@ const actions = {
     if (c >= 5) throw new UserError('limit', 'Bugun yetarlicha guruh ochdingiz');
     const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
     if (!items.length) throw new UserError('empty', 'Avval savatga mahsulot qo‘shing');
-    const code = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
+    const code = crypto.randomBytes(5).toString('hex').toUpperCase();
     await sql`INSERT INTO qv_groups (code, owner, members) VALUES (${code}, ${ctx.user.id}, ${JSON.stringify([{ uid: ctx.user.id, name: ctx.user.name || 'Men', items }])}::jsonb)`;
     return groupView(code, ctx.user);
   },
   async groupGet(ctx, b) { return groupView(str(b.code, 12).toUpperCase(), ctx.user); },
   async groupJoin(ctx, b) {
+    if (await over(`group:${ctx.user.id}`, 10)) throw new SlowDown();
     const code = str(b.code, 12).toUpperCase();
     const rows = await sql`SELECT * FROM qv_groups WHERE code = ${code}`;
     const g = rows[0];
+    if (!g) await must(`group:${ctx.user.id}`, 10, 600);
     if (!g || g.status !== 'open') throw new UserError('closed', 'Guruh yopilgan');
     const items = mergeLines(normItems((Array.isArray(b.items) ? b.items : []).slice(0, 10), await getProducts()));
     if (g.members.filter((m) => Number(m.uid) !== ctx.user.id).length >= 15) throw new UserError('full', 'Guruhda joy qolmadi');
@@ -217,7 +232,7 @@ const actions = {
     const upd = await sql`UPDATE qv_groups SET members = COALESCE((SELECT jsonb_agg(m) FROM jsonb_array_elements(members) m WHERE (m->>'uid')::bigint <> ${ctx.user.id}), '[]'::jsonb) || ${JSON.stringify(mine)}::jsonb
       WHERE code = ${code} AND status = 'open' RETURNING code`;
     if (!upd.length) throw new UserError('closed', 'Guruh yopilgan');
-    if (items.length && Number(g.owner) !== ctx.user.id) await tgSafe('sendMessage', { chat_id: Number(g.owner), text: `👥 ${ctx.user.name || 'Qo‘shni'} guruh buyurtmangizga qo‘shildi (${code}).` });
+    if (items.length && Number(g.owner) !== ctx.user.id && !g.members.some((m) => Number(m.uid) === ctx.user.id) && await allow(`joined:${code}:${ctx.user.id}`, 1, 86400)) await tgSafe('sendMessage', { chat_id: Number(g.owner), text: `👥 ${ctx.user.name || 'Qo‘shni'} guruh buyurtmangizga qo‘shildi (${code}).` });
     return groupView(code, ctx.user);
   },
   async groupSubmit(ctx, b) {
@@ -242,7 +257,7 @@ const actions = {
     }
     await sql`UPDATE qv_groups SET status = 'ordered', order_id = ${order.id} WHERE code = ${code}`;
     for (const m of g.members) if (Number(m.uid) !== ctx.user.id) await tgSafe('sendMessage', { chat_id: Number(m.uid), text: `👥 Guruh buyurtmasi #${order.id} berildi. Ulushingizni ${ctx.user.name || 'guruh egasi'} bilan kelishing.` });
-    return order;
+    return publicOrder(order);
   }
 };
 
@@ -268,6 +283,7 @@ const admin = {
       blocked: blocked.map((u) => ({ ...u, id: Number(u.id) })), checklist: checklist(settings, products), shares: settings.share.enabled ? await adminShares() : null,
       bot: await getMe().then((m) => m.username, () => ''), reviewsNew: (await sql`SELECT count(*)::int AS c FROM qv_orders WHERE rating IS NOT NULL AND COALESCE(review, '') <> '' AND review_ok IS NULL`)[0].c };
   },
+  async security() { return securityState(); },
   async reviews() { return adminReviews(); },
   async reviewSet(ctx, b) { if (!(await setReview(b.id, b.ok))) throw new UserError('not_found', 'Fikr topilmadi'); return adminReviews(); },
   async promos() { return listPromos(); },
@@ -301,7 +317,12 @@ const admin = {
   },
   async shares() { return adminShares(); },
   async shareCancel(ctx, b) { return cancelShare(b.id); },
-  async backup(ctx) { return sendBackup(ctx.user.id); },
+  async backup(ctx) {
+    const r = await sendBackup(ctx.user.id);
+    // the file holds every customer's phone: the other butchers hear that it was taken
+    if (ADMIN_IDS.length > 1) await notifyAdminsText(`🛡 Zaxira nusxa yuklab olindi: ${esc(ctx.user.name || '')} (<code>${ctx.user.id}</code>)`);
+    return r;
+  },
   async announce(ctx, b) {
     if (b.send) await announceStep(ctx.appUrl, 200);
     return announceState();
@@ -435,9 +456,19 @@ async function stats() {
   }), top, users, rating, costSet };
 }
 
+// the only requests that may be large
+const PHOTO = new Set(['complaint', 'admin.weigh', 'admin.productPhoto', 'admin.post', 'admin.upload']);
+// written to the journal: what changes money, data or access
+const JOURNAL = { settings: () => '', costs: () => '', product: (b) => b.product && b.product.id, promoSave: (b) => b.promo && b.promo.code, promoDelete: (b) => b.code, block: (b) => `${b.userId} ${b.blocked ? 'bloklandi' : 'ochildi'}`, noShow: (b) => '#' + b.id,
+  stock: (b) => `${b.id}: ${b.kg == null || b.kg === '' ? 'hisobsiz' : b.kg + ' kg'}`, reviewSet: (b) => `#${b.id} ${b.ok ? 'ko‘rsatildi' : 'yashirildi'}`, cancel: (b) => '#' + b.id, stage: (b) => `#${b.id} → ${b.stage}`, weigh: (b) => `#${b.id}: ${(Array.isArray(b.kgs) ? b.kgs : []).join(', ')} kg`, shareCancel: (b) => '#' + b.id, backup: () => 'barcha ma’lumotlar', announce: (b) => (b.send ? 'yuborildi' : null),
+  post: (b) => (b.broadcast ? 'hammaga yuborildi' : 'ilovaga'), messageUser: (b) => String(b.userId) };
+const own = (o, k) => (Object.hasOwn(o, k) && typeof o[k] === 'function' ? o[k] : null);
+
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST kerak' });
+  const photo = PHOTO.has(String((req.body && req.body.action) || ''));
+  if (Number(req.headers['content-length'] || 0) > (photo ? 5 * 1024 * 1024 : 100 * 1024)) return res.status(413).json({ error: 'So‘rov juda katta', code: 'big' });
   const body = (req.body && typeof req.body === 'object') ? req.body : (() => { try { return JSON.parse(req.body || '{}'); } catch (e) { return {}; } })();
   const action = String(body.action || '');
   let showDetail = false;
@@ -445,7 +476,9 @@ export default async function handler(req, res) {
     if (!BOT_TOKEN) throw new UserError('setup', 'Server sozlanmagan: Vercel’da BOT_TOKEN yo‘q');
     if (!hasDb) throw new UserError('setup', 'Server sozlanmagan: ma’lumotlar bazasi (Supabase yoki Neon) ulanmagan');
     await ensureDb();
-    const auth = verifyInitData(req.headers['x-init-data'], action.startsWith('admin.') ? 24 * 3600 : undefined);
+    const auth = verifyInitData(req.headers['x-init-data'], 24 * 3600);
+    if (!auth && verifyInitData(req.headers['x-init-data'], 1e9)) return res.status(401).json({ error: 'Ilova uzoq vaqt ochiq turdi. Uni yopib, qayta oching.\nОткройте приложение заново.', code: 'expired' });
+    if (!burst(auth ? 'u:' + auth.user.id : 'ip:' + visitor(req), auth && isAdmin(auth.user.id) ? 600 : 120, 60)) throw new SlowDown();
     const ctx = { appUrl: appUrl(req), startParam: auth ? auth.startParam : '' };
     if (auth) {
       ctx.user = await upsertUser(auth.user, auth.startParam);
@@ -453,18 +486,20 @@ export default async function handler(req, res) {
     }
     let fn;
     if (action.startsWith('admin.')) {
-      if (!ctx.user || !isAdmin(ctx.user.id)) return res.status(403).json({ error: 'Bu bo‘lim faqat qassob uchun' });
+      if (!ctx.user || !isAdmin(ctx.user.id)) { if (ctx.user) await intruder(ctx.user, action); return res.status(403).json({ error: 'Bu bo‘lim faqat qassob uchun' }); }
       showDetail = true;
-      fn = admin[action.slice(6)];
+      fn = own(admin, action.slice(6));
     } else {
-      fn = actions[action];
+      fn = own(actions, action);
       if (fn && action !== 'boot' && !ctx.user) return res.status(401).json({ error: 'Ilovani Telegram orqali oching' });
     }
     if (!fn) return res.status(404).json({ error: 'Noma’lum amal' });
     const data = await fn(ctx, body);
+    if (showDetail) { const f = own(JOURNAL, action.slice(6)), d = f ? f(body) : null; if (f && d !== null) await note(ctx.user.id, action.slice(6), d); }
     jobsSoon(ctx.appUrl);
     return res.status(200).json({ ok: true, data });
   } catch (e) {
+    if (e instanceof SlowDown) return res.status(429).json({ error: e.message, code: e.code });
     if (e instanceof UserError) return res.status(400).json({ error: e.message, code: e.code });
     console.error(action, e);
     const why = dbErrorText(e);

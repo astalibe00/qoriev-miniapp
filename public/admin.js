@@ -80,6 +80,7 @@ const PAGES = {
   bundles: { g: 'Do‘kon', icon: 'basket', t: 'Tayyor to‘plamlar', boxes: ['bundles'] },
   texts: { g: 'Do‘kon', icon: 'doc', t: 'Ishonch va oferta matnlari', boxes: ['trust', 'legal'] },
   rules: { g: 'Do‘kon', icon: 'shield', t: 'Qoidalar va bloklanganlar', boxes: ['rules', 'blocked'] },
+  security: { g: 'Do‘kon', icon: 'shield', t: 'Xavfsizlik', view: () => VIEW_SECURITY() },
   backup: { g: 'Do‘kon', icon: 'archive', t: 'Zaxira nusxa', boxes: ['backup'] }
 };
 const today = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
@@ -327,6 +328,15 @@ function VIEW_STATS() {
       <div class="box"><h2 class="bh">Eng ko‘p olingan (30 kun)</h2>${st.top.length ? st.top.map((x) => `<div class="sw-row"><span>${esc(x.name)}</span><b class="num">${kgT(Math.round(x.kg * 10) / 10)} kg</b></div>`).join('') : '<div class="hint">Hali ma’lumot yo‘q</div>'}</div>`;
   }
 const loading = '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>';
+const DID = { settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
+function VIEW_SECURITY() {
+  if (!S.sec) { S.sec = { wait: true }; api('admin.security').then((x) => { S.sec = x; render(); }).catch(() => { S.sec = null; }); }
+  if (S.sec.wait) return loading;
+  const when = (d) => new Date(new Date(d).getTime() + 5 * 3600e3).toISOString().slice(5, 16).replace('-', '.').replace('T', ' ');
+  return `<div class="box"><h2 class="bh">Himoya holati</h2>${S.sec.checks.map((c) => `<div class="sw-row"><span>${esc(c.t)}${c.ok ? '' : `<br><small class="sub">${esc(c.hint)}</small>`}</span><span class="tag sm ${c.ok ? 'green' : 'red'}">${c.ok ? 'joyida' : 'kerak'}</span></div>`).join('')}</div>
+    <div class="box"><h2 class="bh">Kim nima qildi</h2><div class="hint">Oxirgi 60 ta amal. O‘zingiz qilmagan ish ko‘rinsa, Vercel’dagi ADMIN_IDS ro‘yxatini tekshiring va Telegram → Sozlamalar → Qurilmalar bo‘limida begona seanslarni yoping.</div>
+      ${S.sec.log.map((x) => `<div class="sw-row"><span>${esc(DID[x.action] || x.action)}${x.detail ? ` <b>${esc(x.detail)}</b>` : ''}<br><small class="sub">${esc(x.name || 'Nomsiz')} · ${x.user_id}</small></span><small class="sub">${when(x.at)}</small></div>`).join('') || '<div class="hint">Hali yozuv yo‘q.</div>'}</div>`;
+}
 function VIEW_REVIEWS() {
   if (!S.revs) { S.revs = []; S.revs.wait = true; api('admin.reviews').then((x) => { S.revs = x; render(); }).catch(() => { S.revs = null; }); }
   if (S.revs.wait) return loading;
@@ -469,7 +479,7 @@ async function loadCustomers() {
 }
 const A = {
   tab: (el) => { if (S.dirty && !confirm('O‘zgarishlar saqlanmadi. Chiqib ketamizmi?')) return; S.dirty = false; if (!S.data.settings || true) S.settings = JSON.parse(JSON.stringify(S.data.settings)); S.tab = el.dataset.v; S.page = ''; window.scrollTo(0, 0); if (S.tab === 'customers' && !S.cust) loadCustomers(); render(); },
-  page: (el) => { S.page = el.dataset.v; S.promo = S.codes = S.revs = null; window.scrollTo(0, 0); render(); },
+  page: (el) => { S.page = el.dataset.v; S.promo = S.codes = S.revs = S.sec = null; window.scrollTo(0, 0); render(); },
   back: () => { if (S.dirty && !confirm('O‘zgarishlar saqlanmadi. Chiqib ketamizmi?')) return; if (S.dirty) { S.dirty = false; S.settings = JSON.parse(JSON.stringify(S.data.settings)); } S.page = ''; window.scrollTo(0, 0); render(); },
   goto: (el) => { const [tab, page] = el.dataset.v.split(':'); S.tab = tab; S.page = page || ''; if (el.dataset.f) S.ofilter = el.dataset.f; window.scrollTo(0, 0); render(); },
   ofilter: (el) => { S.ofilter = el.dataset.v; render(); },

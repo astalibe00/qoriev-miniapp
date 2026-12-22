@@ -1,6 +1,6 @@
 import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut } from '../lib/db.js';
 import { tg, tgSafe, isAdmin, appUrl, webhookSecret, safeEqual, webAppButton, ADMIN_IDS } from '../lib/tg.js';
-import { setStage, weigh, cancel, splitTotal, createOrder, UserError } from '../lib/orders.js';
+import { setStage, weigh, cancel, splitTotal, createOrder, cleanPhone, UserError } from '../lib/orders.js';
 import { preCheckout, paid } from '../lib/payments.js';
 import { parseOrderText, encodeCart, CUTS, localNow } from '../lib/logic.js';
 import { adminText, adminKeyboard, notifyAdminsText, fmt } from '../lib/notify.js';
@@ -10,6 +10,7 @@ import { jobsSoon } from '../lib/jobs.js';
 import { setReview } from '../lib/reviews.js';
 import { dayReport, reportText } from '../lib/report.js';
 import { esc } from '../lib/esc.js';
+import { allow, burst, forgetLimit, note } from '../lib/guard.js';
 
 export const config = { maxDuration: 30 };
 
@@ -26,6 +27,7 @@ function openKb(url, text = '🥩 Buyurtma berish') {
 async function onMessage(m, base) {
   const chatId = m.chat.id, from = m.from || {};
   if (m.chat.type !== 'private') return;
+  if (!isAdmin(from.id) && !burst('bot:' + from.id, 25, 60)) return; // a flood is not answered
   const user = await upsertUser(from, '');
   const ru = user.lang === 'ru';
   const text = String(m.text || m.caption || '').trim();
@@ -37,7 +39,7 @@ async function onMessage(m, base) {
 
   if (m.contact) {
     if (m.contact.user_id === from.id) {
-      await sql`UPDATE qv_users SET phone = ${String(m.contact.phone_number).slice(0, 32)} WHERE id = ${from.id}`;
+      await sql`UPDATE qv_users SET phone = ${cleanPhone('+' + String(m.contact.phone_number).replace(/^\+/, ''))} WHERE id = ${from.id}`;
       return reply(chatId, ru ? '✅ Номер сохранён.' : '✅ Raqamingiz saqlandi.', { reply_markup: { remove_keyboard: true } });
     }
     return;
@@ -85,6 +87,7 @@ async function onMessage(m, base) {
         const o = orderOut(rows[0]);
         const kgs = o.items.length === 1 ? [Number(w[2].replace(',', '.'))] : splitTotal(o, Number(w[2].replace(',', '.')));
         const n = await weigh(o.id, kgs, fileId, base);
+        await note(from.id, 'weigh', `#${n.id}: ${kgs.join(', ')} kg (bot)`);
         return reply(chatId, `⚖️ #${n.id} tortildi: ${fmt(n.final_total)} so‘m${n.confirm_needed ? '\n⚠️ Farq katta — mijoz tasdiqlashi kutilmoqda.' : ''}`, { reply_markup: adminKeyboard(n, base) });
       } catch (e) { return reply(chatId, '❗ ' + esc(e.message)); }
     }
@@ -154,6 +157,7 @@ async function onCallback(q, base) {
     const st = /^st:(\d+):(\d)$/.exec(data), cx = /^cx:(\d+)$/.exec(data);
     if (st) o = await setStage(Number(st[1]), Number(st[2]), base);
     else if (cx) o = await cancel(Number(cx[1]), 'Qassob bekor qildi', base);
+    if (o) await note(from.id, st ? 'stage' : 'cancel', `#${o.id}${st ? ' → ' + st[2] : ''} (bot)`);
     if (o && q.message) {
       await tgSafe('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: adminText(o) + `\n\n<b>Holat:</b> ${o.status === 'cancelled' ? 'bekor qilindi' : o.status === 'done' ? 'yakunlandi' : 'bosqich ' + o.stage}`, parse_mode: 'HTML', reply_markup: adminKeyboard(o, base) });
     }
@@ -172,12 +176,15 @@ async function subscriptionOrder(q, base) {
   if (!user || user.blocked) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: 'Kirish cheklangan', show_alert: true });
   const last = (await sql`SELECT mode, address FROM qv_orders WHERE user_id = ${user.id} ORDER BY id DESC LIMIT 1`)[0];
   const address = last && last.mode === 'yetkazish' && last.address && last.address.lat != null ? last.address : null;
-  const ru = user.lang === 'ru';
+  const ru = user.lang === 'ru', once = `sb:${sub.id}`;
+  // Telegram repeats a call that was answered slowly, and people tap twice: one reminder makes one order
+  if (!(await allow(once, 1, 600))) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: ru ? 'Заказ уже оформлен' : 'Buyurtma allaqachon berilgan' });
   try {
     const o = await createOrder(user, { items: sub.items, mode: address ? 'yetkazish' : 'olib', address, pay: 'naqd', phone: user.phone, appUrl: base });
     if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[webAppButton(ru ? `📦 Заказ #${o.id}` : `📦 Buyurtma #${o.id}`, `${base}/?o=${o.id}`)]] } });
     return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: ru ? `Заказ #${o.id} принят` : `#${o.id} buyurtma qabul qilindi`, show_alert: true });
   } catch (e) {
+    await forgetLimit(once);
     return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: (e instanceof UserError ? e.message : 'Xatolik') + (ru ? '. Откройте «Изменить».' : '. «O‘zgartirish» orqali oching.'), show_alert: true });
   }
 }

@@ -10,7 +10,7 @@ process.env.ADMIN_IDS = '1000';
 // E2E_DATABASE_URL runs the same checks through the real Postgres driver (e.g. a local test database)
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL || 'postgres://u:p@ep-test.neon.tech/db';
 process.env.PAYMENT_PROVIDER_TOKEN = 'test-pay';
-process.env.QV_NO_AUTO_JOBS = '1'; // the tests run the hourly jobs themselves
+process.env.QV_ANY_HOUR = '1'; process.env.QV_NO_AUTO_JOBS = '1'; // the tests run the hourly jobs themselves
 process.env.APP_URL = `http://localhost:${PORT}`;
 globalThis.TGLOG = [];
 const realFetch = globalThis.fetch;

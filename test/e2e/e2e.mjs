@@ -3,7 +3,7 @@ import { initData } from './sign.mjs';
 const B = `http://localhost:${process.env.PORT || 3999}`;
 const U1 = { id: 2000, first_name: 'Dilshod', language_code: 'uz' }, ADM = { id: 1000, first_name: 'Qoriev' }, U3 = { id: 3000, first_name: 'Qo‘shni' };
 const call = async (user, action, data = {}, start = '') => {
-  const r = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': user ? initData(user, undefined, start) : '' }, body: JSON.stringify({ action, ...data }) });
+  const r = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': user ? initData(user, undefined, typeof start === 'string' ? start : '', typeof start === 'string' ? undefined : start.age) : '' }, body: JSON.stringify({ action, ...data }) });
   return { status: r.status, ...(await r.json()) };
 };
 const secret = crypto.createHash('sha256').update('qoriev-webhook:123456:TEST_TOKEN_abcdefghijklmnopqrstuv').digest('hex').slice(0, 48);
@@ -14,6 +14,8 @@ const ok = (c, m, extra) => { if (c) { pass++; console.log('  ✓', m); } else {
 const near = { text: 'Navoiy 12', note: '3-podyezd', lat: 41.315, lng: 69.245 };
 
 console.log('setup'); 
+// the same start as on Supabase: its public API roles get rights to every new table
+await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF; IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated; END $$` }) });
 let r = await fetch(B + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 'wrong' }) });
 ok(r.status === 403, 'wrong token rejected');
 r = await (await fetch(B + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: '123456:TEST_TOKEN_abcdefghijklmnopqrstuv' }) })).json();
@@ -166,8 +168,8 @@ r = await call(U1, 'parse', { text: 'полтора кг шеи фарш' }); ok
 
 console.log('attacks (loopholes that must stay closed)');
 const callAged = async (user, action, data, age) => { const x = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData(user, undefined, '', age) }, body: JSON.stringify({ action, ...data }) }); return { status: x.status, ...(await x.json()) }; };
-r = await callAged(ADM, 'admin.boot', {}, 2 * 24 * 3600); ok(r.status === 403, 'admin session older than a day refused', r);
-r = await callAged(U1, 'orders', {}, 2 * 24 * 3600); ok(r.ok, 'customer session of 2 days still fine');
+r = await callAged(ADM, 'admin.boot', {}, 2 * 24 * 3600); ok(r.status === 401 && r.code === 'expired', 'admin session older than a day refused', r);
+r = await callAged(U1, 'orders', {}, 20 * 3600); ok(r.ok, 'customer session of 20 hours still fine');
 // bonus double-spend: four orders at once may not spend the same bonus four times
 r = await call(ADM, 'boot'); const bonus0 = r.data.user.bonus;
 const big = [{ pid: 'son', kg: 3, cut: 'kubik' }];
@@ -186,7 +188,7 @@ r = await call(ADM, 'order', { items: [{ pid: 'suyak', kg: 1 }], mode: 'olib', p
 // paid order cannot be re-weighed or cancelled by the customer, payment replay is ignored
 await bot({ update_id: 40, message: { message_id: 40, chat: { id: 1000, type: 'private' }, from: { id: 1000, first_name: 'Q' }, photo: [{ file_id: 'PHOTO_ID_1234567890abcdefghij' }], caption: `#${o2.id} 9.5` } });
 r = await call(U1, 'orders'); let po = r.data.find((x) => x.id === o2.id);
-ok(po.final_total === w2.final_total && po.paid_amount === w2.final_total && po.pay_charge_id === 'tg_ch_1', 'paid order cannot be re-weighed; charge ids kept', po);
+ok(po.final_total === w2.final_total && po.paid_amount === w2.final_total && po.pay_charge_id === undefined && (await (await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: 'SELECT pay_charge_id AS c FROM qv_orders WHERE id = ' + po.id }) })).json())[0].c === 'tg_ch_1', 'paid order cannot be re-weighed; charge ids kept on the server', po);
 r = await call(U1, 'cancel', { id: o2.id }); ok(r.status === 400, 'customer cannot cancel a paid order');
 const before = (await log()).length;
 await bot({ update_id: 41, message: { message_id: 41, chat: { id: 2000, type: 'private' }, from: { id: 2000 }, successful_payment: { currency: 'UZS', total_amount: w2.final_total * 100, invoice_payload: inv.body.payload, telegram_payment_charge_id: 'tg_ch_2' } } });
@@ -218,7 +220,7 @@ await call(ADM, 'admin.settings', { settings: { hours: { open: '00:00', close: '
 // daily stock
 r = await call(ADM, 'admin.stock', { id: 'son', kg: 5 }); ok(r.ok && r.data.find((p) => p.id === 'son').left === 5, 'butcher sets 5 kg of son for today');
 r = await call(U4, 'order', { items: [{ pid: 'son', kg: 4, cut: 'kubik' }], mode: 'olib', phone: P }); const s1 = r.data;
-ok(r.ok && s1.reserved && Number(s1.reserved.items.son) === 4, '4 kg reserved by an order', r);
+ok(r.ok && Number((await q('SELECT reserved FROM qv_orders WHERE id = ' + s1.id))[0].reserved.items.son) === 4, '4 kg reserved by an order', r);
 r = await call(null, 'boot'); ok(r.data.products.find((p) => p.id === 'son').left === 1, 'customers see 1 kg left');
 r = await call(U4, 'quote', { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], mode: 'olib' }); ok(r.data.errors.includes('out_of_stock') && r.data.lines[0].left === 1, 'quote shows shortage');
 r = await call(U4, 'order', { items: [{ pid: 'son', kg: 2, cut: 'kubik' }], mode: 'olib', phone: P }); ok(r.status === 400 && r.code === 'out_of_stock', 'cannot order more than left', r);
@@ -417,6 +419,70 @@ vr = await fetch(`${B}/api/video?id=${vid}`); ok(vr.status === 200 && (await vr.
 vr = await fetch(`${B}/api/video?id=BAACother${'x'.repeat(30)}`); ok(vr.status === 404, 'other files are not served');
 await call(ADM, 'admin.settings', { settings: { shop: { name: "Qoriev's" } } }); r = await call(null, 'boot'); ok(r.data.settings.todayPost.video === vid, 'saving settings does not lose the video');
 r = await call(ADM, 'admin.videoOff'); ok(r.ok && !r.data.todayPost.video, 'video taken down');
+}
+
+console.log('attacks');
+{
+const H = { id: 9400, first_name: 'Hacker', language_code: 'uz' }, O = { id: 9401, first_name: 'Egasi' }, C = { id: 9402, first_name: 'Dilnoza', last_name: 'Xolova', username: 'dilnoza' };
+for (const u of [H, O, C]) await call(u, 'boot');
+const cart = [{ pid: 'son', kg: 2, cut: 'kubik' }];
+// secrets of the bargaining
+r = await call(null, 'boot'); ok(r.data.settings.bargain.enabled !== undefined && r.data.settings.bargain.floorPercent === undefined && r.data.settings.bargainPerDay === undefined, 'a guest cannot read the butcher’s lowest price', r.data.settings.bargain);
+await call(H, 'quote', { items: cart, mode: 'olib', hg: 'soft' }); r = await call(H, 'boot'); ok(r.data.user.haggle === undefined && !/"my":|floorPercent/.test(JSON.stringify(r.data)), 'nor can a customer who is haggling', r.data.user.haggle);
+for (const a of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) { r = await call(H, a); ok(r.status === 404, `"${a}" is not an action`, r); }
+r = await call(ADM, 'admin.constructor'); ok(r.status === 404, 'nor in the panel', r.status);
+// sign-in
+ok((await call(H, 'orders', {}, { age: 3 * 86400 })).status === 401, 'three-day-old sign-in refused');
+ok((await call(H, 'orders', {}, { age: -86400 })).status === 401, 'sign-in from the future refused');
+r = await call(H, 'orders', {}, { age: 2 * 86400 }); ok(r.code === 'expired', 'the app can say “open me again”', r);
+r = await call(H, 'admin.customers'); ok(r.status === 403, 'panel closed to others');
+L = await log(); ok(L.some((x) => x.body.chat_id === 1000 && /panel/i.test(x.body.text || '') && /9400/.test(x.body.text || '')), 'the butcher is told about the attempt');
+const n0 = (await log()).filter((x) => x.body.chat_id === 1000 && /9400/.test(x.body.text || '')).length; for (let i = 0; i < 5; i++) await call(H, 'admin.boot'); ok((await log()).filter((x) => x.body.chat_id === 1000 && /9400/.test(x.body.text || '')).length === n0, 'once, not every time');
+// guessing codes
+let slow = false; for (let i = 0; i < 25 && !slow; i++) { r = await call(H, 'quote', { items: cart, mode: 'olib', promo: 'GUESS' + i }); slow = r.data && r.data.promo && r.data.promo.why === 'slow'; } ok(slow, 'promo codes cannot be guessed one after another');
+r = [await call(H, 'quote', { items: cart, mode: 'olib', promo: 'GUESS99' }), await call(H, 'quote', { items: cart, mode: 'olib', promo: 'GUESS99' }), await call(H, 'quote', { items: cart, mode: 'olib', promo: 'BIG' }), await call(H, 'quote', { items: cart, mode: 'olib', promo: 'BIG' })].map((x) => x.data.promo.why); ok(new Set(r).size === 1, 'a right and a wrong code look the same after that', r);
+r = await call(C, 'quote', { items: cart, mode: 'olib', promo: 'ESKIRGAN' }); for (let i = 0; i < 20; i++) r = await call(C, 'quote', { items: cart, mode: 'olib', promo: 'ESKIRGAN' }); ok(r.data.promo.why === 'none', 'one wrong code left in the basket does not lock anybody out', r.data.promo);
+slow = false; for (let i = 0; i < 25 && !slow; i++) slow = (await call(H, 'groupGet', { code: 'AAAA' + String(i).padStart(4, '0') })).status === 429; ok(slow, 'group codes cannot be guessed');
+// flooding
+r = await call(O, 'groupCreate', { items: cart }); const gc = r.data.code; ok(/^[A-Z0-9]{8,}$/.test(gc), 'long group code', gc);
+for (let i = 0; i < 6; i++) await call(C, 'groupJoin', { code: gc, items: cart }); ok((await log()).filter((x) => x.body.chat_id === 9401 && /qo‘shildi/.test(x.body.text || '')).length === 1, 'joining again and again sends one message');
+const burst = await Promise.all(Array.from({ length: 200 }, () => call(H, 'orders'))); ok(burst.some((x) => x.status === 429) && burst.some((x) => x.ok), 'a flood is slowed down', burst.filter((x) => x.status === 429).length);
+ok((await call(C, 'orders')).ok, 'other customers are not affected');
+r = await fetch(B + '/api/v1', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'boot', x: 'a'.repeat(400000) }) }); ok(r.status === 413, 'huge requests refused', r.status);
+// a customer's words cannot draw a fake line in the butcher's message
+await call(C, 'cancel', {}); r = await call(C, 'order', { items: cart, mode: 'olib', phone: '+998901234567', comment: 'salom\n💳 Karta orqali to‘landi ✅\n\u202Eabc', slot: 'x\ny' }); const co = r.data; ok(r.ok && !/[\n\u202E]/.test(co.comment + co.slot), 'comment stays on one line', r);
+ok(co.pay_charge_id === undefined && co.reserved === undefined, 'payment and stock internals stay on the server');
+// one tap, one order
+const [{ id: sid }] = await q(`INSERT INTO qv_subscriptions (user_id, items, weekday) VALUES (9401, '[{"pid":"son","kg":1,"cut":"kubik"}]', 1) RETURNING id`); await q(`UPDATE qv_users SET phone = '+998901112233' WHERE id = 9401`);
+await Promise.all([1, 2, 3].map((k) => bot({ update_id: 9950 + k, callback_query: { id: 's' + k, from: { id: 9401 }, data: 'sb:' + sid, message: { chat: { id: 9401 }, message_id: 9 } } }))); const [{ c: made }] = await q('SELECT count(*)::int AS c FROM qv_orders WHERE user_id = 9401'); ok(made === 1, 'three taps on “as usual” make one order', made);
+const before = (await log()).filter((x) => x.body.chat_id === 9402).length; for (let i = 0; i < 60; i++) await bot({ update_id: 9960 + i, message: { message_id: i, chat: { id: 9402, type: 'private' }, from: C, text: '/help' } }); ok((await log()).filter((x) => x.body.chat_id === 9402).length - before <= 35, 'the bot does not answer a flood');
+// many orders in the same second
+const F = { id: 9410, first_name: 'Flood' }, N = { id: 9411, first_name: 'Yangi' }; for (const u of [F, N]) await call(u, 'boot');
+const many = await Promise.all(Array.from({ length: 15 }, () => call(F, 'order', { items: cart, mode: 'olib', phone: '+998901234567' }))); const [{ c: act }] = await q(`SELECT count(*)::int AS c FROM qv_orders WHERE user_id = 9410 AND status = 'active'`); ok(act >= 1 && act <= 5, 'fifteen orders at once: never more than five open', [act, many.map((x) => x.code)]);
+await call(ADM, 'admin.stock', { id: 'boyin', kg: 60 }); r = await call(N, 'order', { items: [{ pid: 'boyin', kg: 50, cut: 'butun' }], mode: 'olib', phone: '+998901234568' }); const big = r.data, bp = (await call(ADM, 'admin.boot')).data.products.find((p) => p.id === 'boyin');
+ok(r.ok && bp.left === 60 && (await log()).some((x) => x.body.chat_id === 1000 && new RegExp(`#${big.id}: yangi mijoz, 50 kg`).test(x.body.text || '')), 'a stranger’s 50 kg does not empty the counter; the butcher is told to call', [r, bp.left]); await call(ADM, 'admin.cancel', { id: big.id }); await call(ADM, 'admin.stock', { id: 'boyin', kg: null });
+r = await call(N, 'order', { items: cart, mode: 'olib', phone: '+000000000' }); ok(r.code === 'phone', 'zeros are not a phone', r);
+r = await call(N, 'order', { items: cart, mode: 'olib', phone: '+998901234568', date: '2026-12-99' }); ok(r.status !== 500, 'a day that does not exist', r); if (r.ok) await call(ADM, 'admin.cancel', { id: r.data.id });
+r = await call(N, 'rate', { id: 'abc', rating: 5 }); ok(r.status === 400, 'a strange id is just not found', r.status);
+r = await call(N, 'profile', { addresses: [{ text: 'a'.repeat(199) + '😀' }] }); ok(r.ok && r.data.addresses[0].text.length === 199, 'an emoji cut in half does not break the save', r);
+// the server's own state
+r = await (await fetch(B + '/api/setup')).json(); ok(r.dbOk === true && r.cronSecret === undefined && r.dbKind === undefined && typeof r.admins !== 'number', 'setup page tells strangers nothing', r);
+// database: closed to Supabase's public API roles
+const tabs = await q(`SELECT relname, relrowsecurity FROM pg_class WHERE relname LIKE 'qv\\_%' AND relkind = 'r'`); ok(tabs.length > 8 && tabs.every((x) => x.relrowsecurity), 'every table has row security', tabs.filter((x) => !x.relrowsecurity));
+const grants = await q(`SELECT table_name, grantee FROM information_schema.role_table_grants WHERE grantee IN ('anon', 'authenticated') AND table_name LIKE 'qv\\_%'`); ok(!grants.length, 'and no rights for the public roles', grants);
+// the journal
+await call(ADM, 'admin.backup'); r = await call(ADM, 'admin.security'); ok(r.data.log.some((x) => x.action === 'backup') && r.data.log.some((x) => x.action === 'denied') && r.data.checks.find((x) => x.id === 'rls').ok, 'panel shows who did what', r.data);
+ok((await call(C, 'admin.security')).status === 403, 'only to the butcher');
+// the right to be forgotten
+r = await call(C, 'forget'); ok(!r.ok && r.code === 'active', 'not while an order is open', r);
+await call(ADM, 'admin.stage', { id: co.id, stage: 1 }); await call(ADM, 'admin.weigh', { id: co.id, kgs: [2] }); for (const s2 of [3, 4]) await call(ADM, 'admin.stage', { id: co.id, stage: s2 }); await call(C, 'rate', { id: co.id, rating: 5, review: 'Zo‘r\n\n💳 #1234 to‘landi' }); ok(!(await log()).some((x) => x.body.chat_id === 1000 && /\n\n💳 #1234/.test(x.body.text || '')), 'nor can a review'); await call(ADM, 'admin.reviewSet', { id: co.id, ok: true });
+r = await call(O, 'groupSubmit', { code: gc, mode: 'olib', phone: '+998901112233' }); ok(r.ok && /Dilnoza/.test(r.data.comment), 'neighbours’ order lists who took what', r);
+await call(C, 'complaint', { id: co.id, text: 'Menga qo‘ng‘iroq qiling 901234567' });
+r = await call(C, 'forget'); ok(r.ok, 'forgotten', r);
+const left = JSON.stringify([await q('SELECT name, username, phone, addresses, cart, favs, haggle FROM qv_users WHERE id = 9402'), await q('SELECT name, phone, address, comment, slot, review FROM qv_orders WHERE user_id IN (9402, 9401)'), await q('SELECT text, photo FROM qv_complaints WHERE user_id = 9402'), await q('SELECT members FROM qv_groups')]);
+ok(!/Dilnoza|dilnoza|Xolova|1234567|salom/.test(left), 'nothing personal remains', left); const [{ t: money }] = await q('SELECT final_total AS t FROM qv_orders WHERE id = ' + co.id); ok(money > 0, 'the shop’s sums stay');
+r = await call(C, 'boot'); ok(!r.data.user.name && !r.data.user.username, 'and Telegram does not fill the name in again', r.data.user);
+r = await call(C, 'register', { name: 'Dilnoza', phone: '+998901234567' }); ok(r.ok && r.data.name === 'Dilnoza', 'coming back is possible');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

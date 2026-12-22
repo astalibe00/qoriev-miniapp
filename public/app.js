@@ -2,11 +2,11 @@
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
   S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat
-} from './core.js?v=20261221c';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261221c';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261221c';
-import { RECIPES } from './recipes.js?v=20261221c';
-import { page, screenHtml, blocked } from './screens.js?v=20261221c';
+} from './core.js?v=20261222a';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222a';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261222a';
+import { RECIPES } from './recipes.js?v=20261222a';
+import { page, screenHtml, blocked } from './screens.js?v=20261222a';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -130,6 +130,7 @@ app.addEventListener('pointerdown', (e) => {
 });
 
 /* ---------- server ---------- */
+const WHY = (c) => ({ slow: t('Juda tez-tez bosildi. Bir daqiqadan keyin urinib ko‘ring.', 'Слишком часто. Попробуйте через минуту.'), expired: t('Ilova uzoq ochiq turdi. Uni yopib, qayta oching.', 'Приложение долго было открыто. Закройте и откройте его снова.') })[c];
 async function api(action, data = {}, opts = {}) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), opts.timeout || 20000);
   const fail = (e) => { if (!opts.silent) { toast(e.message); haptic('error'); } throw e; };
@@ -138,7 +139,7 @@ async function api(action, data = {}, opts = {}) {
   catch (e) { fail(new Error(e.name === 'AbortError' ? t('Server uzoq javob bermadi. Internetni tekshirib, qayta urinib ko‘ring.', 'Сервер долго не отвечает. Проверьте интернет и повторите.') : t('Internet aloqasi yo‘q', 'Нет интернета'))); }
   finally { clearTimeout(timer); }
   let j; try { j = await r.json(); } catch (e) { j = { error: t('Server javob bermadi', 'Сервер не ответил') }; }
-  if (!r.ok || !j.ok) { const e = new Error(j.error || t('Xatolik', 'Ошибка')); e.code = j.code; fail(e); }
+  if (!r.ok || !j.ok) { const e = new Error(WHY(j.code) || j.error || t('Xatolik', 'Ошибка')); e.code = j.code; fail(e); }
   return j.data;
 }
 const quiet = async (f) => { try { return await f(); } catch (e) { return undefined; } }; // the message was already shown by api()
@@ -362,6 +363,16 @@ const A = {
     if (S.co.mode === 'yetkazish' && !(S.co.addr && S.co.addr.lat != null)) return navigate('manzil');
     if (q && q.errors.length) return toast(q.errors.includes('min_order') ? why : S.lang === 'ru' ? why : q.messages[0]);
     if (q && !phoneOf()) openSheet({ type: 'telefon' });
+  },
+
+  // the customer's own data, erased at once (lib/guard.js on the server)
+  forgetAsk: () => { haptic('warning'); openSheet({ type: 'ochir', err: '' }); },
+  forgetDo: async () => {
+    const s = S.sheet; if (s.busy) return; s.busy = true; s.err = ''; draw();
+    try { await api('forget', {}, { silent: true }); } catch (e) { s.busy = false; s.err = e.message; haptic('error'); return draw(); }
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('qv1-')) localStorage.removeItem(k); } catch (e) {}
+    clearTimeout(cartT); S.user = null; S.cart = []; closeSheet(); haptic('success'); toast(t('Ma’lumotlaringiz o‘chirildi', 'Ваши данные удалены'));
+    setTimeout(() => { if (TG) TG.close(); }, 1800);
   },
 
   // promo code

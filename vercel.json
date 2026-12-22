@@ -68,7 +68,7 @@
       "headers": [
         {
           "key": "content-security-policy",
-          "value": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://t.me; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://*.t.me"
+          "value": "default-src 'self'; script-src 'self' https://telegram.org/js/; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://t.me; connect-src 'self'; media-src 'self' blob:; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://*.t.me; upgrade-insecure-requests"
         },
         {
           "key": "x-content-type-options",
@@ -85,6 +85,23 @@
         {
           "key": "strict-transport-security",
           "value": "max-age=63072000; includeSubDomains"
+        },
+        {
+          "key": "cross-origin-opener-policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "x-permitted-cross-domain-policies",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "source": "/(admin.html|setup.html|api/.*)",
+      "headers": [
+        {
+          "key": "x-robots-tag",
+          "value": "noindex, nofollow"
         }
       ]
     },
