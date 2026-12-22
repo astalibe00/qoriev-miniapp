@@ -1,5 +1,5 @@
 // State, words and arithmetic shared by the screens (screens.js) and the actions (app.js).
-import { TABS, isTab } from './nav.js?v=20261222f';
+import { TABS, isTab } from './nav.js?v=20261222g';
 
 export const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

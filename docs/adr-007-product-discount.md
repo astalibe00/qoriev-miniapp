@@ -14,3 +14,4 @@
 4. **Kechki bozor va savdolashish chegirma ustiga qo‘shiladi.** Panel saqlashdan oldin eng past narxni va u tannarxdan tushsa, ogohlantirishni ko‘rsatadi.
 5. **Xatodan himoya.** Narx 1 000 so‘mdan past bo‘lmaydi, chegirma 70% dan oshmaydi, narx birdan 40% dan ko‘p kamaysa yoki 60% dan ko‘p oshsa, qayta so‘raladi.
 6. **Berilgan buyurtma narxi o‘zgarmaydi:** narx buyurtma qatorida saqlanadi.
+7. **Rang.** Chegirmadagi narx va foiz belgisi qizil (`--sale`). Oq-qora ko‘rinishda bu yagona istisno, shuning uchun darhol ko‘zga tashlanadi.

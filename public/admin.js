@@ -241,7 +241,7 @@ const VIEWS = {
   products() {
     const counted = S.products.filter((p) => p.active !== false);
     return `<div class="box"><h2 class="bh">Narx va chegirma</h2><div class="hint">Mahsulotni bosing: narxini o‘zgartirasiz yoki chegirma qo‘yasiz. Ilova va botda darhol yangilanadi.</div>
-      ${counted.map((p) => { const s = saleOn(p); return `<button class="prow" data-a="priceOpen" data-v="${esc(p.id)}"><span class="pn"><b>${esc(p.name_uz)}</b><span class="sub">${s ? `Chegirma −${Math.round((1 - p.sale_price / p.price) * 100)}%${p.sale_until ? `, ${esc(dayUz(p.sale_until))} gacha` : ''}` : p.sale_price ? 'Chegirma muddati tugagan' : p.wholesale_kg > 0 && p.wholesale_price > 0 ? `${kgT(p.wholesale_kg)} kg dan ${fmt(p.wholesale_price)}` : 'Chegirmasiz'}</span></span><span class="pv">${s ? `<s>${fmt(p.price)}</s><b class="num">${fmt(p.sale_price)}</b>` : `<b class="num">${fmt(p.price)}</b>`}</span>${CHEV}</button>`; }).join('')}
+      ${counted.map((p) => { const s = saleOn(p); return `<button class="prow" data-a="priceOpen" data-v="${esc(p.id)}"><span class="pn"><b>${esc(p.name_uz)}</b><span class="sub">${s ? `Chegirma −${Math.round((1 - p.sale_price / p.price) * 100)}%${p.sale_until ? `, ${esc(dayUz(p.sale_until))} gacha` : ''}` : p.sale_price ? 'Chegirma muddati tugagan' : p.wholesale_kg > 0 && p.wholesale_price > 0 ? `${kgT(p.wholesale_kg)} kg dan ${fmt(p.wholesale_price)}` : 'Chegirmasiz'}</span></span><span class="pv">${s ? `<s>${fmt(p.price)}</s><b class="num sale">${fmt(p.sale_price)}</b>` : `<b class="num">${fmt(p.price)}</b>`}</span>${CHEV}</button>`; }).join('')}
       ${counted.some(saleOn) ? `<button class="btn ghost w" data-a="goto" data-v="more:ads">Chegirmani mijozlarga aytish</button>` : ''}</div>
     <div class="box"><h2 class="bh">Bugungi qoldiq</h2><div class="hint">Ertalab rastada necha kg borligini yozing. Buyurtmalar kg’ni band qiladi, tugasa ilovada «Tugadi» chiqadi. Bo‘sh qoldirsangiz, sanalmaydi.</div>
       ${counted.map((p) => { const i = S.products.indexOf(p); return `<div class="stockrow"><span><b>${esc(p.name_uz)}</b><span class="sub">${p.left != null ? `qoldi ${kgT(p.left)} kg${p.sold ? ` · band ${kgT(p.sold)} kg` : ''}` : 'sanalmaydi'}</span></span>
@@ -316,7 +316,7 @@ function priceSay(sh) {
   const p = S.products.find((x) => x.id === sh.id), price = onlyNum(sh.price), sale = onlyNum(sh.sale), now = sale || price, s = S.settings, out = [];
   if (!price) return '<b class="bad">Narxni yozing</b>';
   if (sale && sale >= price) return '<b class="bad">Chegirmadagi narx oddiy narxdan past bo‘lsin</b>';
-  out.push(sale ? `Mijoz ko‘radi: <s>${fmt(price)}</s> <b>${fmt(sale)} so‘m/kg</b> (−${Math.round((1 - sale / price) * 100)}%)` : `Mijoz ko‘radi: <b>${fmt(price)} so‘m/kg</b>`);
+  out.push(sale ? `Mijoz ko‘radi: <s>${fmt(price)}</s> <b class="sale">${fmt(sale)} so‘m/kg</b> (−${Math.round((1 - sale / price) * 100)}%)` : `Mijoz ko‘radi: <b>${fmt(price)} so‘m/kg</b>`);
   const ev = s.evening.enabled ? Number(s.evening.percent) || 0 : 0, bg = s.bargain.enabled ? Number(s.bargain.floorPercent) || 0 : 0, low = Math.round(now * (1 - ev / 100) * (1 - bg / 100) / 100) * 100;
   if (sale && low < now) out.push(`Ustiga ${[ev ? `kechki bozor −${ev}%` : '', bg ? `savdolashish −${bg}%` : ''].filter(Boolean).join(' va ')} qo‘shilsa, eng pasti <b>${fmt(low)}</b>`);
   if (p && p.cost_price > 0 && low < p.cost_price) out.push(`<b class="bad">Diqqat: tannarx ${fmt(p.cost_price)}, zarar bo‘lishi mumkin</b>`);

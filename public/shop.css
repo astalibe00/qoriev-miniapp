@@ -1,3 +1,4 @@
+:root{--sale:#C8202E} /* the one colour besides meat: a discounted price */
 /* Qoriev's, the customer's side. Black, white and grey: the only colour on the page is the meat itself.
    The butcher's panel has its own styles (app.css, admin.css). Decisions: docs/adr-003-ui-monochrome.md */
 @font-face{font-family:Onest;font-weight:100 900;font-display:swap;src:url(/fonts/onest-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+2212,U+2191}
@@ -320,4 +321,4 @@ svg.i{overflow:visible}svg.i.tap{animation:ihop .5s var(--spr)}
 @media (max-height:620px){.herob{height:220px}.herob q-pic{width:214px;height:214px}.kd{height:170px}.offb{min-height:96px}.offb strong{font-size:40px}.pad{gap:12px;padding-top:6px}.pad .btn{min-height:50px}.key{height:40px}.keys{padding-top:6px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-height:760px){.car .offer{height:126px}.car .offer img:not(.ph){--s:150px!important}.car .ot .big{font-size:32px}.car .ot .big.s,.car .ot .big.xs{font-size:26px}}
-.off{position:absolute;left:10px;top:10px;padding:6px 10px;border-radius:10px;background:#111;color:#fff;font-size:13px;font-weight:700}.card strong .strk{font-size:13px;font-weight:500;white-space:nowrap}.tag.on{background:#111;color:#fff}
+.off{position:absolute;left:10px;top:10px;padding:6px 10px;border-radius:10px;background:var(--sale);color:#fff;font-size:13px;font-weight:700}.sale{color:var(--sale)}.card.out .sale{color:#767676}.card strong .strk{color:#6B6B6B}.card strong .strk{font-size:13px;font-weight:500;white-space:nowrap}.tag.on{background:#111;color:#fff}.tag.on.red{background:var(--sale)}

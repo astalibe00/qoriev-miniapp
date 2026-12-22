@@ -170,3 +170,4 @@ button.kpi { text-align: left; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 0; }
 .chips.wrap .chip { padding: 0 12px; }
 .bad { color: var(--alert); }
+.sale { color: #C8202E; }
