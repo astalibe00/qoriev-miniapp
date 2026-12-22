@@ -2,11 +2,11 @@
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
   S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat, myCut, likeCut, weekItems, dayLimit
-} from './core.js?v=20261222d';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222d';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261222d';
-import { RECIPES } from './recipes.js?v=20261222d';
-import { page, screenHtml, blocked } from './screens.js?v=20261222d';
+} from './core.js?v=20261222e';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222e';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261222e';
+import { RECIPES } from './recipes.js?v=20261222e';
+import { page, screenHtml, blocked } from './screens.js?v=20261222e';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -300,7 +300,7 @@ const A = {
   favTog: (el) => {
     const d = S.d, at = favAt(d), list = favs().slice(), old = S.user.favs;
     if (at >= 0) list.splice(at, 1); else { list.unshift({ pid: d.pid, kg: d.kg, cut: d.cut, nofat: !!d.nofat, saw: d.cut === 'arra' }); list.length = Math.min(list.length, 12); }
-    S.user.favs = list; haptic(at >= 0 ? 'select' : 'success'); if (at < 0) FX.burst(el); toast(at >= 0 ? t('Sevimlilardan olindi', 'Убрано из избранного') : t('Bosh sahifada, eng tepada turadi', 'Теперь вверху главной'));
+    S.user.favs = list; haptic(at >= 0 ? 'select' : 'success'); if (at < 0) FX.burst(el); toast(at >= 0 ? t('Sevimlilardan olindi', 'Убрано из избранного') : t('Bosh sahifada turadi', 'Теперь на главной'));
     api('favSave', { favs: list }).catch(() => { S.user.favs = old; draw(); });
   },
   fav: (el) => { const f = favOf(val(el)); if (!f) return; haptic('select'); S.d = { ...f, edit: -1 }; navigate('mahsulot', { pid: f.pid }, FX.lead(el) ? 'hero' : 'push'); },
@@ -462,7 +462,7 @@ const A = {
 
   // profile
   invite: () => shareLink(`https://t.me/${S.bot}?start=ref${S.user.id}`, t('Qoriev’s: bozordan mol go‘shti, uyga yetkazib beradi', 'Qoriev’s: говядина с рынка с доставкой')),
-  notif: (el) => { const k = val(el), n = Object.assign({ status: true }, S.user.notif || {}); n[k] = k === 'status' || k === 'cart' ? n[k] === false : !n[k]; S.user.notif = n; haptic('select'); draw(); saveProfile({ notif: n }); },
+  notif: (el) => { const k = val(el), n = Object.assign({ status: true }, S.user.notif || {}); n[k] = ['status', 'cart', 'ads'].includes(k) ? n[k] === false : !n[k]; S.user.notif = n; haptic('select'); draw(); saveProfile({ notif: n }); },
   lang: (el) => { S.lang = val(el); store.set('lang', S.lang); document.documentElement.lang = S.lang; haptic('select'); draw(); saveProfile(); }
 };
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
@@ -610,6 +610,8 @@ async function linked() {
   if (g && S.user) { const x = await quiet(() => api('groupGet', { code: g })); if (x) { S.group = x; return { screen: 'guruh', params: { code: x.code } }; } }
   const o = qs.get('o') || (sp.startsWith('o_') ? sp.slice(2) : '');
   if (o && orderOf(o)) return { screen: 'kuzatish', params: { id: Number(o) }, hist: [{ screen: 'buyurtmalar', params: {} }] };
+  const to = qs.get('to'); // buttons of the bot's banners
+  if (['toy', 'bonus', 'retsept', 'takliflar', 'buyurtmalar', 'aloqa'].includes(to)) return { screen: to, params: {} };
   return null;
 }
 async function boot() {

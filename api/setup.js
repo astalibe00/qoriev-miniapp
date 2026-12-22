@@ -1,4 +1,5 @@
 import { allow, visitor } from '../lib/guard.js';
+import { dress } from '../lib/botmenu.js';
 import { ensureDb, hasDb, dbKind, dbErrorText } from '../lib/db.js';
 import { tg, appUrl, webhookSecret, safeEqual, BOT_TOKEN, ADMIN_IDS, PAY_TOKEN } from '../lib/tg.js';
 
@@ -22,19 +23,13 @@ export default async function handler(req, res) {
     const me = await tg('getMe');
     await tg('setWebhook', { url: base + '/api/bot', secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'my_chat_member'], drop_pending_updates: true });
     steps.push('Webhook ulandi: ' + base + '/api/bot');
-    await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Buyurtma', web_app: { url: base } } });
-    steps.push('Menyu tugmasi «Buyurtma» qo‘yildi');
-    const cmds = [{ command: 'start', description: 'Do‘konni ochish' }, { command: 'royxat', description: 'Raqam, ism va manzilni o‘zgartirish' }, { command: 'help', description: 'Qanday buyurtma berish' }, { command: 'id', description: 'Telegram ID’ni bilish' }];
-    await tg('setMyCommands', { commands: cmds });
-    await tg('setMyCommands', { commands: [{ command: 'start', description: 'Открыть магазин' }, { command: 'royxat', description: 'Изменить номер, имя и адрес' }, { command: 'help', description: 'Как заказать' }, { command: 'id', description: 'Узнать свой ID' }], language_code: 'ru' });
+    await dress(base);
+    steps.push('Menyu tugmasi, buyruqlar va bot tavsifi qo‘yildi');
     for (const id of ADMIN_IDS) {
-      await tg('setMyCommands', { commands: cmds.concat([{ command: 'admin', description: 'Qassob paneli' }, { command: 'orders', description: 'Faol buyurtmalar' }]), scope: { type: 'chat', chat_id: id } }).catch(() => {});
       // the butcher's own chat gets a separate menu button that opens the panel, not the shop
       await tg('setChatMenuButton', { chat_id: id, menu_button: { type: 'web_app', text: 'Qassob paneli', web_app: { url: base + '/admin.html' } } }).catch(() => {});
     }
     if (ADMIN_IDS.length) steps.push('Qassob chatida menyu tugmasi «Qassob paneli» qo‘yildi');
-    await tg('setMyDescription', { description: 'Bozordan mol go‘shti: savdolashing, kestiring, uyingizga yetkazamiz.' }).catch(() => {});
-    steps.push('Buyruqlar qo‘yildi');
     return res.status(200).json({ ...status, ok: true, bot: me.username, steps });
   } catch (e) {
     return res.status(500).json({ ...status, error: e.message, steps });

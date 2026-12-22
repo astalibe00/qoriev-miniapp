@@ -5,13 +5,13 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 ## Ichida nima bor
 
 **Mijoz ilovasi** (`public/index.html`):
-- **Asosiy sahifalar.** Bosh (narxlar qidiruvning tagida), Savat, Buyurtma va Profil. Bo‘limlar orasida svayp bilan o‘tiladi. Telefonning "orqaga" harakati oldingi ekranga qaytaradi, ilova faqat bosh sahifadan yopiladi.
+- **Asosiy sahifalar.** Bosh (reklamalar, keyin narxlar), Savat, Buyurtma va Profil. Bo‘limlar orasida svayp bilan o‘tiladi. Telefonning "orqaga" harakati oldingi ekranga qaytaradi, ilova faqat bosh sahifadan yopiladi.
 - **Tanishtiruv.** Yangi mijozga bitta sahifa, bir marta. Ro‘yxatdan o‘tish shart emas: raqam faqat birinchi buyurtmada so‘raladi va buyurtma mijozni o‘zi ro‘yxatga oladi.
 - **Savat.** Bir nechta mahsulot qo‘shish mumkin. 5 kg dan ulgurji narx o‘zi qo‘yiladi. Yetkazish narxi savatning o‘zida ko‘rinadi.
 - **Savdolashish.** Qassobning eng past narxi faqat serverda turadi, mijoz uni ko‘rmaydi.
 - **Xizmatlar va sovg‘a.** Yog‘siz qilish 10 000 so‘m, suyakni arralash 5 000 so‘m (arralash faqat suyak sotib olinsa). 8 kg dan ko‘p go‘sht olinsa, sovg‘a suyak beriladi.
 - **Kechki bozor.** Belgilangan soatlarda chegirma beriladi va vaqt hisoblagichi ko‘rinadi.
-- **Ovozli va yozma buyurtma.** "2 kilo son, yog‘siz" deyish yoki yozish kifoya. Botga ham shunday yozish mumkin.
+- **Yozma buyurtma.** Botga "2 kilo son, yog‘siz" deb yozish kifoya. Ovozli buyurtma hozircha yashirilgan: `public/core.js` dagi `VOICE` ni `true` qilinsa, mikrofonlar qaytadi.
 - **Manzil va yetkazish.** Manzil xaritada belgilanadi, yetkazish narxi masofaga qarab hisoblanadi. Eng kam summa va bepul yetkazish chegarasini ham qo‘yish mumkin.
 - **Vaqt.** Yetkazish vaqtini yoki boshqa kunni (oldindan bron) tanlash mumkin. Rasta yopiq bo‘lsa, buyurtma keyingi ish kuniga yoziladi. Kun tugma yoki taqvimdan tanlanadi (30 kungacha, faqat ish kunlari).
 - **Vazn farqi.** Mijoz "±10% farqqa roziman" belgisini qo‘yadi. Farq bundan katta chiqsa, yangi summani ilovada tasdiqlaydi.
@@ -35,6 +35,7 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
   - oferta va maxfiylik sahifalari.
 
 **Qassob paneli** (`/admin.html`, botda `/admin`):
+- **Botda reklama.** Tayyor bannerni tanlab, avval o‘ziga, keyin hammaga yuborish. Kuniga bittadan, rad etganlarga bormaydi.
 - **Buyurtmalar.** Qabul qilish, tortish (aniq kg va tarozi rasmi), yo‘lga chiqarish, yetkazildi deb belgilash, bekor qilish, mijozga yozish.
 - **Mahsulotlar.** Narx, qoldiq (bor / kam / tugadi), ulgurji narx, rasm, kesish turlari.
 - **Sozlamalar.** Hammasi shu yerdan o‘zgaradi, kod yozish shart emas:

@@ -68,6 +68,7 @@ const PAGES = {
   reviews: { g: 'Savdo', icon: 'star', t: 'Mijozlar fikri', view: () => VIEW_REVIEWS(), badge: () => S.data.reviewsNew },
   complaints: { g: 'Savdo', icon: 'chat', t: 'Shikoyatlar', view: () => VIEW_COMPLAINTS(), badge: () => S.data.complaints.length },
   post: { g: 'Marketing', icon: 'cam', t: 'Bugungi go‘sht: rasm va video', view: () => VIEW_POST() },
+  ads: { g: 'Marketing', icon: 'mega', t: 'Botda reklama', view: () => VIEW_ADS() },
   codes: { g: 'Marketing', icon: 'ticket', t: 'Promokodlar', view: () => VIEW_CODES() },
   nudge: { g: 'Marketing', icon: 'bell', t: 'Savatni eslatish', boxes: ['nudge'] },
   announce: { g: 'Marketing', icon: 'mega', t: 'Yangilanish xabarlari', view: () => VIEW_ANNOUNCE() },
@@ -84,7 +85,7 @@ const PAGES = {
   backup: { g: 'Do‘kon', icon: 'archive', t: 'Zaxira nusxa', boxes: ['backup'] }
 };
 // what the butcher opens every day stands first; settings are behind one button
-const MAIN_PAGES = ['post', 'complaints', 'reviews', 'stats', 'promo'];
+const MAIN_PAGES = ['post', 'ads', 'complaints', 'reviews', 'stats', 'promo'];
 const today = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const isFuture = (o) => o.scheduled && o.scheduled > today();
 const firstName = (n) => String(n || '').split(' ')[0];
@@ -333,7 +334,7 @@ function VIEW_STATS() {
       <div class="box"><h2 class="bh">Eng ko‘p olingan (30 kun)</h2>${st.top.length ? st.top.map((x) => `<div class="sw-row"><span>${esc(x.name)}</span><b class="num">${kgT(Math.round(x.kg * 10) / 10)} kg</b></div>`).join('') : '<div class="hint">Hali ma’lumot yo‘q</div>'}</div>`;
   }
 const loading = '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>';
-const DID = { settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
+const DID = { adSend: 'Reklama yuborildi', settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
 function VIEW_SECURITY() {
   if (!S.sec) { S.sec = { wait: true }; api('admin.security').then((x) => { S.sec = x; render(); }).catch(() => { S.sec = null; }); }
   if (S.sec.wait) return loading;
@@ -399,6 +400,24 @@ function VIEW_POST() {
       <div class="hint">Ertalab go‘shtni 10 soniya suratga olib, videoni <b>botga yuboring</b>. Boshqa hech narsa kerak emas: u darrov ilovaning bosh sahifasida chiqadi va shu kun oxirigacha turadi. Video ostiga matn yozsangiz, u ham ko‘rinadi.</div>
       ${S.data.bot ? `<a class="btn bordo w" href="https://t.me/${esc(S.data.bot)}" data-a="toBot">Botni ochish</a>` : ''}</div>`;
   }
+// banners of the bot (lib/ads.js): the words are made from the settings, the butcher only chooses and sends
+function VIEW_ADS() {
+  const a = S.ads;
+  if (!a) { loadAds(); return '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>'; }
+  const name = (id) => (a.list.find((x) => x.id === id) || { name: id }).name;
+  return `<div class="box"><h2 class="bh">Mijozlarga reklama yuborish</h2><div class="sub">${a.audience} ta mijoz oladi${a.last ? ` · oxirgisi: ${esc(name(a.last.id))}, ${esc(a.last.day)}, ${Number(a.last.sent) || 0} ta` : ''}</div>
+      <div class="fld"><label>Qo‘shimcha so‘z (ixtiyoriy)</label><input class="input" data-ad="extra" maxlength="200" value="${esc(S.adExtra || '')}" placeholder="Masalan: faqat bugun"></div>
+      <div class="hint">${a.today ? '<b>Bugun reklama yuborilgan.</b> Keyingisini ertaga yuborasiz. ' : ''}Narx va foizlar sozlamalardan o‘zi olinadi. Kuniga bitta reklama ketadi, mijoz xohlasa uni o‘chirib qo‘yadi.</div></div>
+    ${a.list.map((x) => `<div class="box"><h2 class="bh">${esc(x.name)}</h2><img src="${esc(x.photo)}" alt="" loading="lazy" style="width:100%;border-radius:14px;display:block">
+      <div class="tgprev">${x.text.replace(/\n/g, '<br>')}</div>
+      <div class="acts"><button class="btn ghost sm" data-a="adMe" data-v="${x.id}" ${S.adBusy ? 'disabled' : ''}>O‘zimga yuborish</button><button class="btn red sm" data-a="adAll" data-v="${x.id}" ${S.adBusy || a.today || !a.audience ? 'disabled' : ''}>${S.adBusy === x.id ? 'Yuborilmoqda…' : 'Hammaga yuborish'}</button></div></div>`).join('')}`;
+}
+async function loadAds() { try { S.ads = await api('admin.ads'); render(); } catch (e) {} }
+async function sendAd(id, me) {
+  S.adBusy = me ? 'me' : id; render();
+  try { const r = await api('admin.adSend', { id, me, extra: S.adExtra || '' }); S.ads = r.state; haptic('success'); toast(me ? 'Botga yuborildi, ko‘ring' : `Yuborildi: ${r.sent} ta mijozga`); } catch (e) {}
+  S.adBusy = ''; if (!me) S.adExtra = ''; render();
+}
 function VIEW_ANNOUNCE() {
   const a = S.ann;
   if (!a) { loadAnn(); return '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>'; }
@@ -553,6 +572,8 @@ const A = {
   },
   prDel: async () => { if (!confirm('Promokodni o‘chiramizmi? Ishlatilgan kodning hisobi saqlanib qoladi.')) return; try { S.codes = await api('admin.promoDelete', { code: S.promo.code }); S.promo = null; render(); } catch (e) {} },
   prCopy: async (el) => { const x = promoLink(el.dataset.v); try { await navigator.clipboard.writeText(x); toast('Havola nusxalandi'); } catch (e) { prompt('Havola', x); } },
+  adMe: (el) => sendAd(el.dataset.v, true),
+  adAll: (el) => { if (confirm(`Reklama ${S.ads.audience} ta mijozga yuboriladi. Davom etamizmi?`)) sendAd(el.dataset.v, false); },
   annSend: async () => { if (!confirm('Yangilanish xabari barcha mijozlarga yuboriladi. Davom etamizmi?')) return; try { S.ann = await api('admin.announce', { send: true }); toast(`Yuborildi: ${S.ann.sent}`); render(); } catch (e) {} },
   noShow: async (el) => { if (!confirm('Mijoz kelmadimi? Buyurtma yopiladi va hisobga olinadi.')) return; try { replaceOrder(await api('admin.noShow', { id: Number(el.dataset.id) })); S.sheet = null; render(); toast('Belgilandi'); load(); } catch (e) {} },
   block: async (el) => {
@@ -587,6 +608,7 @@ document.addEventListener('input', (e) => {
   if (el.dataset.s) { set(S.settings, el.dataset.s, el.dataset.t === 'num' ? Number(String(el.value).replace(',', '.')) || 0 : el.value); if (!S.dirty) { S.dirty = true; const b = $('.savebar .btn'); if (b) b.textContent = 'Saqlash'; } }
   if (el.dataset.pr && S.promo) S.promo[el.dataset.pr] = el.value;
   if (el.dataset.post) S.post[el.dataset.post] = el.value;
+  if (el.dataset.ad) S.adExtra = el.value;
   if (el.dataset.w != null && S.sheet) S.sheet.kgs[Number(el.dataset.w)] = el.value;
   if (el.dataset.m && S.sheet) S.sheet[el.dataset.m] = el.value;
 });

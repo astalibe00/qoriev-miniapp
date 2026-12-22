@@ -22,8 +22,8 @@ main { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
 .ord .items { font-size: 14px; line-height: 1.55; white-space: pre-line; }
 .ord .meta { font-size: 13px; color: var(--muted-l); line-height: 1.5; }
 .ord .meta a { color: var(--bordo); font-weight: 700; }
-.ord .acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.ord .acts .btn { flex: 1; min-width: 130px; }
+.ord .acts, .box .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ord .acts .btn, .box .acts .btn { flex: 1; min-width: 130px; }
 .tag { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 800; background: var(--cream-2); }
 .tag.red { background: #FBE3DA; color: var(--danger); }
 .tag.green { background: #DDF0E4; color: #1F5B3A; }

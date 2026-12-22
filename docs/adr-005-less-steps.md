@@ -1,6 +1,6 @@
 # ADR-005: Go‘shtgacha kamroq qadam
 
-**Holat:** Qabul qilingan. ADR-003 dagi tanishtiruv va 5 bo‘limli menyu o‘rniga keldi
+**Holat:** Qabul qilingan, 1-band ADR-006 bilan o‘zgargan. ADR-003 dagi tanishtiruv va 5 bo‘limli menyu o‘rniga keldi
 **Sana:** 2026-12-22
 **Qaror qildi:** Alisher (egasi), Claude
 

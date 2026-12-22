@@ -1,5 +1,5 @@
 // State, words and arithmetic shared by the screens (screens.js) and the actions (app.js).
-import { TABS, isTab } from './nav.js?v=20261222d';
+import { TABS, isTab } from './nav.js?v=20261222e';
 
 export const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -26,6 +26,9 @@ export const S = {
   cook: { id: 'osh', n: 6 }, home: '', // the recipe's people; can the shop's icon be put on the phone's screen
 };
 export { TABS, isTab };
+
+// ordering by voice is put aside for now (the owner's decision, 2026-12-22): true brings the microphones back
+export const VOICE = false;
 
 /* ---------- words and numbers ---------- */
 export const NB = '\u00a0';

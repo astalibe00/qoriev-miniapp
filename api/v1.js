@@ -7,6 +7,8 @@ import { shareState, bookShare, cancelShare, adminShares } from '../lib/shares.j
 import { sendBackup } from '../lib/backup.js';
 import { announceState, announceStep, announceSoon } from '../lib/announce.js';
 import { jobsSoon } from '../lib/jobs.js';
+import { adsState, sendAd } from '../lib/ads.js';
+import { dressSoon } from '../lib/botmenu.js';
 import { reviewSummary, productReviews, adminReviews, setReview, reviewKb } from '../lib/reviews.js';
 import { listPromos, savePromo, cleanCode } from '../lib/promo.js';
 import { moneyByDay, dayReport, reportText } from '../lib/report.js';
@@ -168,7 +170,7 @@ const actions = {
   async profile(ctx, b) {
     await must(`profile:${ctx.user.id}`, 60, 600);
     const lang = b.lang === 'ru' ? 'ru' : 'uz';
-    const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening), cart: b.notif ? b.notif.cart !== false : true };
+    const notif = { status: b.notif ? b.notif.status !== false : true, fresh: !!(b.notif && b.notif.fresh), friday: !!(b.notif && b.notif.friday), evening: !!(b.notif && b.notif.evening), ads: b.notif ? b.notif.ads !== false : true, cart: b.notif ? b.notif.cart !== false : true };
     const rows = await sql`UPDATE qv_users SET lang = ${lang}, notif = ${JSON.stringify(notif)}::jsonb, phone = COALESCE(NULLIF(${cleanPhone(b.phone)}, ''), phone),
       addresses = ${JSON.stringify(sanitizeAddresses(b.addresses))}::jsonb WHERE id = ${ctx.user.id} RETURNING *`;
     return publicUser(userOut(rows[0]));
@@ -429,6 +431,13 @@ const admin = {
     }
     return { settings: s, sent };
   },
+  // banners of the bot: look at one, or send it to everybody (once a day)
+  async ads(ctx) { return adsState(ctx.appUrl); },
+  async adSend(ctx, b) {
+    const r = await sendAd(str(b.id, 20), ctx.appUrl, { me: b.me ? ctx.user.id : 0, extra: str(b.extra, 200) });
+    if (r.error) throw new UserError('ad', r.error);
+    return { ...r, state: await adsState(ctx.appUrl) };
+  },
   async upload(ctx, b) { return { fileId: (await uploadPhoto(b.photo, '📄 Fayl')).fileId }; },
   async complaintDone(ctx, b) {
     await sql`UPDATE qv_complaints SET status = 'closed' WHERE id = ${Number(b.id)}`;
@@ -461,7 +470,7 @@ const PHOTO = new Set(['complaint', 'admin.weigh', 'admin.productPhoto', 'admin.
 // written to the journal: what changes money, data or access
 const JOURNAL = { settings: () => '', costs: () => '', product: (b) => b.product && b.product.id, promoSave: (b) => b.promo && b.promo.code, promoDelete: (b) => b.code, block: (b) => `${b.userId} ${b.blocked ? 'bloklandi' : 'ochildi'}`, noShow: (b) => '#' + b.id,
   stock: (b) => `${b.id}: ${b.kg == null || b.kg === '' ? 'hisobsiz' : b.kg + ' kg'}`, reviewSet: (b) => `#${b.id} ${b.ok ? 'ko‘rsatildi' : 'yashirildi'}`, cancel: (b) => '#' + b.id, stage: (b) => `#${b.id} → ${b.stage}`, weigh: (b) => `#${b.id}: ${(Array.isArray(b.kgs) ? b.kgs : []).join(', ')} kg`, shareCancel: (b) => '#' + b.id, backup: () => 'barcha ma’lumotlar', announce: (b) => (b.send ? 'yuborildi' : null),
-  post: (b) => (b.broadcast ? 'hammaga yuborildi' : 'ilovaga'), messageUser: (b) => String(b.userId) };
+  adSend: (b) => (b.me ? null : `${b.id} hammaga`), post: (b) => (b.broadcast ? 'hammaga yuborildi' : 'ilovaga'), messageUser: (b) => String(b.userId) };
 const own = (o, k) => (Object.hasOwn(o, k) && typeof o[k] === 'function' ? o[k] : null);
 
 export default async function handler(req, res) {
@@ -496,6 +505,7 @@ export default async function handler(req, res) {
     if (!fn) return res.status(404).json({ error: 'Noma’lum amal' });
     const data = await fn(ctx, body);
     if (showDetail) { const f = own(JOURNAL, action.slice(6)), d = f ? f(body) : null; if (f && d !== null) await note(ctx.user.id, action.slice(6), d); }
+    dressSoon(ctx.appUrl);
     jobsSoon(ctx.appUrl);
     return res.status(200).json({ ok: true, data });
   } catch (e) {

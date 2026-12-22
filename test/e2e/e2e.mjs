@@ -95,8 +95,10 @@ r = await call(U1, 'orders'); ok(r.data.find((x) => x.id === o2.id).paid === tru
 console.log('bot');
 ok((await bot({ update_id: 9 }, 'bad')) === 401, 'bad webhook secret rejected');
 const msg = (id, extra) => bot({ update_id: 100 + id, message: { message_id: 100 + id, chat: { id: 3000, type: 'private' }, from: U3, ...extra } });
-const last3 = async () => (await log()).filter((x) => x.method === 'sendMessage' && x.body.chat_id === 3000).pop();
+const said = (x) => (x.method === 'sendPhoto' ? { ...x, body: { ...x.body, text: x.body.caption } } : x); // a banner speaks through its caption
+const last3 = async () => (await log()).filter((x) => /^send(Message|Photo)$/.test(x.method) && x.body.chat_id === 3000).map(said).pop();
 await msg(1, { text: '/start ref2000' });
+ok((await log()).some((x) => x.method === 'sendPhoto' && x.body.chat_id === 3000 && x.body.photo.startsWith(B + '/img/bot/salom-uz.jpg') && x.body.reply_markup.inline_keyboard[0][0].web_app.url === B), 'newcomer: welcome banner that opens the shop at once');
 let m3 = await last3(); ok(m3.body.reply_markup.keyboard && m3.body.reply_markup.keyboard[0][0].request_contact, 'new user: registration asks for phone with a button', m3.body);
 await msg(2, { text: "2 kilo son yog'siz, 1 kilo suyak arralab" });
 m3 = await last3(); ok(m3.body.reply_markup.keyboard && m3.body.reply_markup.keyboard[0][0].request_contact, 'order text before registration: phone asked again');
@@ -113,6 +115,30 @@ m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url ==
 r = await call(U3, 'boot'); ok(r.data.user.registered && r.data.user.phone === '+998935554433' && r.data.user.name === 'Dilshod aka' && r.data.user.addresses[0].lat === 41.3 && r.data.user.ref_by === 2000, 'phone, name, address and referral stored', r.data.user);
 await msg(8, { text: '/start' });
 m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url === B, 'registered: /start shows web app button');
+// the menu: one message whose pages turn
+const press = (data, message = { message_id: 77, chat: { id: 3000 }, photo: [{ file_id: 'x' }], reply_markup: { inline_keyboard: [[{ text: 'a', callback_data: 'na' }], [{ text: 'b', callback_data: 'm:bosh' }]] } }) => bot({ update_id: 7000 + Math.floor(Math.random() * 1e6), callback_query: { id: 'm', from: U3, data, message } });
+const turned = async () => (await log()).filter((x) => x.method === 'editMessageMedia' && x.body.chat_id === 3000).pop().body;
+const btns = (b) => b.reply_markup.inline_keyboard.flat();
+ok(btns(m3.body).some((x) => x.callback_data === 'm:narx') && m3.method === 'sendPhoto', '/start: banner with a menu', m3.body);
+await press('m:narx'); let tn = await turned(); ok(/Son/.test(tn.media.caption) && /108 000/.test(tn.media.caption) && tn.media.caption.length < 1024, 'menu: prices', tn.media);
+await press('m:ads:0'); tn = await turned(); ok(/img\/bot|AgAC/.test(tn.media.media) && btns(tn).some((x) => x.callback_data === 'm:ads:1'), 'menu: offers with arrows', tn);
+await press('m:ads:99'); await press('m:ord'); tn = await turned(); ok(/uyurtma/.test(tn.media.caption), 'menu: orders', tn.media);
+await press('m:aloqa'); tn = await turned(); ok(/🕖/.test(tn.media.caption) && !/\[BOZOR|undefined|null/.test(tn.media.caption), 'menu: contacts without empty places', tn.media);
+await press('m:til'); tn = await turned(); ok(/Ассалому/.test(tn.media.caption), 'menu: language', tn.media); await press('m:til'); tn = await turned(); ok(/Assalomu/.test(tn.media.caption), 'and back');
+await press('m:narx', { message_id: 78, chat: { id: 3000 } }); m3 = await last3(); ok(m3.method === 'sendPhoto' && /108 000/.test(m3.body.text), 'an old message without a picture gets a new one');
+for (const [c, re] of [['/narx', /108 000/], ['/takliflar', /%|kg|To‘y/], ['/aloqa', /🕖/], ['/buyurtmalarim', /uyurtma/]]) { await msg(20, { text: c }); m3 = await last3(); ok(re.test(m3.body.text), c); }
+await press('m:evil'); ok((await log()).pop().body.text === 'Faqat qassob uchun', 'an unknown button does nothing');
+L = await log(); ok(L.some((x) => x.method === 'setMyCommands' && x.body.commands.some((y) => y.command === 'narx')) && L.some((x) => x.method === 'setMyDescription' && x.body.language_code === 'ru'), 'the bot dresses itself: commands and descriptions');
+// advertising from the panel
+r = await call(U3, 'admin.adSend', { id: 'ulgurji' }); ok(r.status === 403, 'a customer cannot advertise', r);
+r = await call(ADM, 'admin.ads'); ok(r.ok && r.data.list.some((x) => x.id === 'ulgurji' && /104 000/.test(x.text)) && r.data.audience >= 2 && !r.data.today, 'panel: ads with live prices', r.data);
+const adsTo = async (id) => (await log()).filter((x) => x.method === 'sendPhoto' && x.body.chat_id === id && (x.body.reply_markup.inline_keyboard[1] || [{}])[0].callback_data === 'na');
+r = await call(ADM, 'admin.adSend', { id: 'ulgurji', me: true }); ok(r.ok && (await adsTo(1000)).length === 1 && !(await adsTo(3000)).length, 'preview goes only to the butcher', r);
+await press('na'); r = await call(U3, 'boot'); ok(r.data.user.notif.ads === false, 'one tap: no more advertising');
+r = await call(ADM, 'admin.adSend', { id: 'ulgurji', extra: 'Faqat <b>bugun</b>' }); ok(r.ok && r.data.sent >= 1 && r.data.state.today && !(await adsTo(3000)).length, 'sent to those who agree', r);
+ok((await adsTo(2000)).length === 1 && /&lt;b&gt;bugun/.test((await adsTo(2000))[0].body.caption), 'extra words are escaped');
+r = await call(ADM, 'admin.adSend', { id: 'kechki' }); ok(r.status === 400 && /kuniga bittadan/.test(r.error), 'one advertisement a day', r);
+r = await call(ADM, 'admin.adSend', { id: 'yoq', me: true }); ok(r.status === 400, 'unknown banner refused', r);
 await msg(9, { text: "2 kilo son yog'siz, 1 kilo suyak arralab" });
 m3 = await last3(); ok(m3.body.reply_markup.inline_keyboard[0][0].web_app.url.includes('cart='), 'text order → cart link');
 await msg(10, { text: '/admin' });
@@ -394,7 +420,7 @@ r = await call(V, 'favSave', { favs: [{ pid: 'son', kg: 2, cut: 'kubik', nofat: 
 r = await call(V, 'boot'); ok(r.data.user.favs[0].cut === 'kubik' && r.data.user.favs[0].nofat === true && r.data.user.cart === undefined, 'favourites come back on another phone');
 
 // forgotten cart
-const nudges = async (id) => (await log()).filter((x) => x.body.chat_id === id && /Savatingizda go‘sht qoldi|не закончили заказ/.test(x.body.text || ''));
+const nudges = async (id) => (await log()).map(said).filter((x) => x.body.chat_id === id && /Savatingizda go‘sht qoldi|не закончили заказ/.test(x.body.text || ''));
 await call(V, 'cartSave', { items: two2 }); await call(V3, 'cartSave', { items: two2 }); await jobs(720); ok(!(await nudges(9300)).length, 'fresh cart: silence');
 await q(`UPDATE qv_users SET cart_at = now() - interval '2 hours' WHERE id IN (9300, 9302)`); await jobs(720); ok(!(await nudges(9300)).length, 'still in the app: silence');
 await q(`UPDATE qv_users SET last_seen = now() - interval '2 hours' WHERE id IN (9300, 9302)`); await jobs(8 * 60); ok(!(await nudges(9300)).length, 'before nine: silence');

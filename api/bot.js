@@ -9,19 +9,19 @@ import { announceSoon } from '../lib/announce.js';
 import { jobsSoon } from '../lib/jobs.js';
 import { setReview } from '../lib/reviews.js';
 import { dayReport, reportText } from '../lib/report.js';
+import { sendBanner, orderBtn } from '../lib/ads.js';
+import { sendView, turn, promise, dressSoon } from '../lib/botmenu.js';
 import { esc } from '../lib/esc.js';
 import { allow, burst, forgetLimit, note } from '../lib/guard.js';
 
 export const config = { maxDuration: 30 };
-
-const real = (v) => v && !/^\s*\[.*\]\s*$/.test(String(v));
 
 async function reply(chatId, text, extra = {}) {
   return tgSafe('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...extra });
 }
 
 function openKb(url, text = '🥩 Buyurtma berish') {
-  return { inline_keyboard: [[webAppButton(text, url)]] };
+  return { inline_keyboard: [[{ ...webAppButton(text, url), style: 'danger' }]] };
 }
 
 async function onMessage(m, base) {
@@ -49,16 +49,24 @@ async function onMessage(m, base) {
   if (text.startsWith('/start')) {
     const param = text.split(' ')[1] || '';
     if (param.startsWith('ref')) await upsertUser(from, param);
-    if (!user.registered || param === 'reg') return startRegistration(user, chatId, param === 'reg' ? '' : param);
-    let url = base, label = ru ? '🥩 Открыть магазин' : '🥩 Do‘konni ochish';
+    let url = base, label = '';
     if (/^g_[A-Z0-9]+$/i.test(param)) { url = base + '/?g=' + param.slice(2).toUpperCase(); label = ru ? '👥 Открыть общий заказ' : '👥 Guruh buyurtmasini ochish'; }
     else if (/^o_\d+$/.test(param)) url = base + '/?o=' + param.slice(2);
     else if (/^p_[A-Z0-9]{3,20}$/i.test(param)) { url = base + '/?p=' + param.slice(2).toUpperCase(); label = ru ? '🏷 Открыть с промокодом' : '🏷 Promokod bilan ochish'; }
-    const s = await getSettings();
-    return reply(chatId, ru
-      ? `Ассалому алейкум! Это <b>${esc(s.shop.name)}</b> — говядина${real(s.shop.bazaar) ? ' с рынка ' + esc(s.shop.bazaar) : ' с рынка'}.\n\nТоргуйтесь как на базаре, выбирайте нарезку, а мы доставим.\n\nМожно просто написать: <i>«2 кг окорока без жира»</i>.`
-      : `Assalomu alaykum! Bu <b>${esc(s.shop.name)}</b> — ${real(s.shop.bazaar) ? esc(s.shop.bazaar) + ' bozoridan' : 'bozordan'} mol go‘shti.\n\nBozordagidek savdolashing, xohlaganingizdek kestiring, biz yetkazamiz.\n\nShunchaki yozing ham bo‘ladi: <i>«2 kilo son, yog‘siz»</i>.`, { reply_markup: openKb(url, label) });
+    if (!user.registered || param === 'reg') {
+      // a newcomer sees the shop first: the banner opens it at once, registration is offered below
+      const s = await getSettings();
+      await sendBanner(chatId, 'salom', user.lang, ru
+        ? `<b>Добро пожаловать в ${esc(s.shop.name)}!</b>\n\n${promise(ru)}\n\nМагазин можно открыть уже сейчас. А если ответите на 3 вопроса ниже, номер и адрес будут подставляться в заказ сами.`
+        : `<b>${esc(s.shop.name)}ga xush kelibsiz!</b>\n\n${promise(ru)}\n\nDo‘konni hoziroq ochsangiz bo‘ladi. Pastdagi 3 savolga javob bersangiz, raqam va manzil buyurtmaga o‘zi tushadi.`,
+      { inline_keyboard: [[orderBtn(ru, url, label || (ru ? '🥩 Открыть магазин' : '🥩 Do‘konni ochish'))]] }, base);
+      return startRegistration(user, chatId, param === 'reg' ? '' : param, true);
+    }
+    return sendView(chatId, 'bosh', user, base, { url, label });
   }
+  const page = { '/menu': 'bosh', '/narx': 'narx', '/takliflar': 'ads', '/buyurtmalarim': 'ord', '/aloqa': 'aloqa' }[text];
+  if (page) return sendView(chatId, page, user, base);
+  if (text === '/til') return sendView(chatId, 'bosh', await setLang(user), base);
   if (text === '/id') return reply(chatId, `Sizning Telegram ID: <code>${from.id}</code>\nQassob bo‘lsangiz, shu raqamni Vercel’dagi ADMIN_IDS ga yozing.`);
   if (text === '/help') return reply(chatId, ru
     ? 'Напишите заказ текстом, например «1,5 кг шеи и 1 кг костей с распилом», или откройте магазин кнопкой ниже.'
@@ -112,8 +120,8 @@ async function onMessage(m, base) {
   }
 
   if (m.voice || m.audio) return reply(chatId, ru
-    ? 'Голосовые сообщения пока не распознаю. Напишите заказ текстом или нажмите микрофон в приложении.'
-    : 'Ovozli xabarni hozircha tushunmayman. Buyurtmani yozib yuboring yoki ilovadagi mikrofonni bosing.', { reply_markup: openKb(base) });
+    ? 'Голосовые сообщения пока не распознаю. Напишите заказ текстом или откройте магазин.'
+    : 'Ovozli xabarni hozircha tushunmayman. Buyurtmani yozib yuboring yoki do‘konni oching.', { reply_markup: openKb(base) });
 
   if (!user.registered && !isAdmin(from.id) && (text || m.location) && !text.startsWith('/')) return startRegistration(user, chatId);
 
@@ -133,10 +141,30 @@ async function onMessage(m, base) {
   }
 }
 
+async function setLang(user) {
+  const lang = user.lang === 'ru' ? 'uz' : 'ru';
+  await sql`UPDATE qv_users SET lang = ${lang} WHERE id = ${user.id}`;
+  return { ...user, lang };
+}
+
 async function onCallback(q, base) {
   const from = q.from || {};
   const data = String(q.data || '');
   if (data === 'noop') return tgSafe('answerCallbackQuery', { callback_query_id: q.id });
+  if (!isAdmin(from.id) && !burst('cb:' + from.id, 40, 60)) return tgSafe('answerCallbackQuery', { callback_query_id: q.id });
+  // pages of the bot's menu
+  const pg = /^m:(bosh|narx|ads|ord|aloqa|til)(?::(\d{1,2}))?$/.exec(data);
+  if (pg) {
+    let user = (await getUser(from.id)) || (await upsertUser(from, ''));
+    if (pg[1] === 'til') user = await setLang(user);
+    await turn(q, pg[1] === 'til' ? 'bosh' : pg[1], user, base, { i: Number(pg[2]) || 0 });
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id });
+  }
+  if (data === 'na') {
+    const [u] = await sql`UPDATE qv_users SET notif = COALESCE(notif, '{}'::jsonb) || '{"ads":false}'::jsonb WHERE id = ${from.id} RETURNING lang`, ru = u && u.lang === 'ru';
+    if (q.message && q.message.reply_markup) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: (q.message.reply_markup.inline_keyboard || []).filter((r) => !r.some((b) => b.callback_data === 'na')) } });
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: ru ? 'Рекламы больше не будет. Включить можно в профиле.' : 'Endi reklama yubormaymiz. Profilda qayta yoqsa bo‘ladi.', show_alert: true });
+  }
   if (data.startsWith('sb:')) return subscriptionOrder(q, base);
   if (data === 'nc') {
     const [u] = await sql`UPDATE qv_users SET notif = COALESCE(notif, '{}'::jsonb) || '{"cart":false}'::jsonb WHERE id = ${from.id} RETURNING lang`;
@@ -208,6 +236,7 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('bot', e);
   }
+  dressSoon(base);
   jobsSoon(base);
   announceSoon(base); // a new version is announced to customers in the background
   // always 200 so Telegram does not retry the same update forever

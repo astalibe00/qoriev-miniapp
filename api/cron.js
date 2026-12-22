@@ -5,6 +5,7 @@ import { sendBackup } from '../lib/backup.js';
 import { tgSafe, appUrl, safeEqual } from '../lib/tg.js';
 import { lockDb, sweep } from '../lib/guard.js';
 import { runJobs } from '../lib/jobs.js';
+import { sendBanner, orderBtn } from '../lib/ads.js';
 import { encodeCart, localNow, CUTS } from '../lib/logic.js';
 
 function inTime(req) {
@@ -48,7 +49,7 @@ export default async function handler(req, res) {
     await setSettingKey('lastFriday', now.ymd);
     const users = await sql`SELECT id, lang FROM qv_users WHERE NOT bot_blocked AND COALESCE((notif->>'friday')::boolean, false) LIMIT 900`;
     for (const u of users) {
-      const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: u.lang === 'ru' ? '🍚 Пятница — день плова. Заказать мясо?' : '🍚 Juma — osh kuni. Go‘sht buyurtma qilamizmi?', reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });
+      const ru = u.lang === 'ru', ok = await sendBanner(Number(u.id), 'juma', u.lang, ru ? '🍚 <b>Пятница, день плова</b>\nЗаказать мясо кубиками?' : '🍚 <b>Juma, osh kuni</b>\nOshga go‘sht buyurtma qilamizmi?', { inline_keyboard: [[orderBtn(ru, base)]] }, base).catch(() => null);
       if (ok) sent++;
     }
   }
@@ -72,7 +73,7 @@ async function eveningAlert(base, now) {
   let sent = 0;
   for (const u of users) {
     const ru = u.lang === 'ru';
-    const ok = await tgSafe('sendMessage', { chat_id: Number(u.id), text: ru ? `🌇 Сегодня ${ev.from}–${ev.to} вечерний базар: −${ev.percent}% на всё мясо.` : `🌇 Bugun ${ev.from}–${ev.to} kechki bozor: barcha go‘shtga −${ev.percent}%.`, reply_markup: { inline_keyboard: [[{ text: '🥩', web_app: { url: base } }]] } });
+    const ok = await sendBanner(Number(u.id), 'kechki', u.lang, ru ? `🌇 <b>Сегодня ${ev.from}–${ev.to} вечерний базар</b>\n−${ev.percent}% на всё мясо.` : `🌇 <b>Bugun ${ev.from}–${ev.to} kechki bozor</b>\nHamma go‘shtga −${ev.percent}%.`, { inline_keyboard: [[orderBtn(ru, base)]] }, base).catch(() => null);
     if (ok) sent++;
   }
   return { ok: true, sent };
