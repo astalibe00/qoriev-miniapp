@@ -10,13 +10,13 @@ export const RECIPES = [
   { id: 'kabob', img: 'kabob', uz: 'Kabob', ru: 'Шашлык', time: 180, start: 4, meat: [['son', 0.3, 'kubik']],
     list: [['Piyoz', 'Лук', 90, 'g'], ['Kashnich urug‘i, zira', 'Кориандр, зира', 0, ''], ['Qora murch, tuz', 'Чёрный перец, соль', 0, ''], ['Non', 'Лепёшки', 0.5, 'n']],
     steps: [['Go‘shtni piyoz va ziravorlar bilan aralashtirib, 2 soat sovuqda qoldiring.', 'Смешайте мясо с луком и специями, оставьте на 2 часа в холоде.'], ['Tuzni pishirishdan oldin soling, shunda go‘sht sersuv qoladi.', 'Солите прямо перед жаркой, тогда мясо останется сочным.'], ['Cho‘g‘ ustida 12–15 daqiqa aylantirib pishiring, ichi pushti qolmasin.', 'Жарьте на углях 12–15 минут, поворачивая, чтобы внутри не осталось розового.']] },
-  { id: 'manti', img: 'qiyma', uz: 'Manti', ru: 'Манты', time: 90, start: 5, meat: [['boyin', 0.18, 'qiyma']],
+  { id: 'manti', img: 'manti', uz: 'Manti', ru: 'Манты', time: 90, start: 5, meat: [['boyin', 0.18, 'qiyma']],
     list: [['Un', 'Мука', 110, 'g'], ['Piyoz', 'Лук', 150, 'g'], ['Suv', 'Вода', 50, 'ml'], ['Tuz, murch, zira', 'Соль, перец, зира', 0, '']],
     steps: [['Un, suv va tuzdan qattiq xamir qoring, 30 daqiqa tindiring.', 'Замесите крутое тесто из муки, воды и соли, дайте отдохнуть 30 минут.'], ['Qiymani mayda to‘g‘ralgan piyoz va ziravor bilan aralashtiring.', 'Смешайте фарш с мелко нарезанным луком и специями.'], ['Tugib, qasqonda 40–45 daqiqa bug‘da pishiring.', 'Слепите и готовьте на пару 40–45 минут.']] },
   { id: 'dimlama', img: 'steyk', uz: 'Dimlama', ru: 'Димлама', time: 120, start: 5, meat: [['boyin', 0.18, 'kubik']],
     list: [['Kartoshka', 'Картофель', 180, 'g'], ['Karam', 'Капуста', 120, 'g'], ['Sabzi', 'Морковь', 80, 'g'], ['Piyoz', 'Лук', 70, 'g'], ['Pomidor', 'Помидоры', 80, 'g'], ['Tuz, zira', 'Соль, зира', 0, '']],
     steps: [['Go‘shtni qozon tagiga tering, ustiga piyoz va pomidorni qo‘ying.', 'Выложите мясо на дно казана, сверху лук и помидоры.'], ['Sabzi, kartoshka va karamni qavat-qavat soling, har qavatga tuz seping.', 'Слоями положите морковь, картофель и капусту, каждый слой посолите.'], ['Qopqog‘ini yopib, past olovda 1,5 soat ochmasdan pishiring.', 'Накройте и готовьте 1,5 часа на слабом огне, не открывая.']] },
-  { id: 'kotlet', img: 'qiyma', uz: 'Kotlet', ru: 'Котлеты', time: 45, start: 4, meat: [['son', 0.15, 'qiyma']],
+  { id: 'kotlet', img: 'kotlet', uz: 'Kotlet', ru: 'Котлеты', time: 45, start: 4, meat: [['son', 0.15, 'qiyma']],
     list: [['Piyoz', 'Лук', 35, 'g'], ['Non', 'Хлеб', 25, 'g'], ['Tuxum', 'Яйца', 0.25, 'n'], ['Yog‘', 'Масло', 10, 'ml'], ['Tuz, murch', 'Соль, перец', 0, '']],
     steps: [['Nonni suvga ivitib siqing. Qiyma, piyoz va tuxum bilan aralashtiring.', 'Размочите и отожмите хлеб. Смешайте с фаршем, луком и яйцом.'], ['Kotlet qilib, har tomonini 5 daqiqadan qizartiring.', 'Слепите котлеты и обжарьте по 5 минут с каждой стороны.'], ['Ozgina suv quyib, qopqoq ostida yana 10 daqiqa pishiring.', 'Добавьте немного воды и готовьте под крышкой ещё 10 минут.']] }
 ];

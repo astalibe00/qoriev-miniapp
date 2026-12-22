@@ -120,6 +120,9 @@ m3 = await last3(); ok(m3.body.text.includes('faqat qassob'), '/admin denied to 
 // registration inside the app (public/app.js): same data, one step
 const UNEW = { id: 3500, first_name: 'Yangi' };
 r = await call(UNEW, 'boot'); ok(!r.data.user.registered && !r.data.user.phone, 'new customer is not registered yet');
+r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'boot'); r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'order', { items: [{ pid: 'suyak', kg: 0.5, cut: 'butun' }], mode: 'olib', phone: '+998 90 555 66 77', slot: 'tez', pay: 'naqd', tolerance: true });
+if (r.ok) { await call({ id: 5991, first_name: 'Bir Martalik' }, 'cancel', { id: r.data.id }); }
+r = await call({ id: 5991, first_name: 'Bir Martalik' }, 'boot'); ok(r.data.user.registered && r.data.user.phone === '+998905556677', 'the first order registers the customer', r.data.user);
 r = await call(UNEW, 'register', { name: ' 1 ', phone: '+998901234567' }); ok(r.status === 400 && r.code === 'name', 'app registration: name needed', r);
 r = await call(UNEW, 'register', { name: 'Zilola', phone: '12' }); ok(r.status === 400 && r.code === 'phone', 'app registration: phone needed', r);
 await bot({ update_id: 900, message: { message_id: 900, chat: { id: 3500, type: 'private' }, from: UNEW, text: '/start' } });
@@ -311,6 +314,7 @@ console.log('crm and announcements');
 r = await call(U3, 'admin.customers', {}); ok(r.status === 403, 'customers list closed to customers');
 r = await call(ADM, 'admin.customers', { q: '935554433' }); ok(r.ok && r.data.list.length === 1 && r.data.list[0].id === 3000 && r.data.list[0].registered, 'find customer by phone digits', r.data);
 r = await call(ADM, 'admin.customers', { q: 'Dilshod aka' }); ok(r.data.list.some((u) => u.id === 3000), 'find customer by name');
+await call({ id: 5990, first_name: 'Faqat ko‘rgan' }, 'boot'); // whoever ordered is registered by the order itself
 r = await call(ADM, 'admin.customers', { filter: 'unreg' }); ok(r.data.list.length > 0 && r.data.list.every((u) => !u.registered) && r.data.total >= r.data.list.length, 'filter: not registered');
 r = await call(ADM, 'admin.customer', { id: 2000 }); ok(r.ok && r.data.user.id === 2000 && r.data.orders.length > 0 && r.data.orders.every((o) => o.user_id === 2000), 'customer card with order history');
 r = await call(ADM, 'admin.messageUser', { userId: 2000, text: 'Salom! Bugun yangi go‘sht.' }); L = await log();

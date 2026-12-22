@@ -1,12 +1,12 @@
 // Qoriev's Mini App, the customer's side: talks to the server, moves between screens, answers taps.
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
-  S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat
-} from './core.js?v=20261222b';
-import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222b';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261222b';
-import { RECIPES } from './recipes.js?v=20261222b';
-import { page, screenHtml, blocked } from './screens.js?v=20261222b';
+  S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat, myCut, likeCut, weekItems, dayLimit
+} from './core.js?v=20261222c';
+import { go as stepTo, back as stepBack, neighbor, needsIntro, INTRO, TABS } from './nav.js?v=20261222c';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261222c';
+import { RECIPES } from './recipes.js?v=20261222c';
+import { page, screenHtml, blocked } from './screens.js?v=20261222c';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -22,7 +22,7 @@ function toast(msg) { S.toast = msg; draw(); clearTimeout(toastT); toastT = setT
 // Telegram's own header follows the screen: black under the black pages, white elsewhere
 let topColor = '';
 function paintTop() {
-  const c = ['splash', 'ob1'].includes(S.screen) ? '#111111' : '#FFFFFF';
+  const c = INTRO.includes(S.screen) ? '#111111' : '#FFFFFF';
   if (!TG || c === topColor) return; topColor = c;
   try { TG.setHeaderColor(c); } catch (e) {} try { TG.setBackgroundColor(c); } catch (e) {} try { if (TG.setBottomBarColor) TG.setBottomBarColor(c); } catch (e) {}
 }
@@ -64,7 +64,7 @@ function onEnter(from) {
   if (s === 'hissa') refreshShare();
   if (isTab(s) && S.user) store.set('ob', 1);
 }
-function draft({ pid, edit = -1 }) { const p = P(pid); if (p && (S.d.pid !== pid || S.d.edit !== edit)) S.d = { pid, kg: 1, cut: defaultCut(p), nofat: false, edit: -1 }; }
+function draft({ pid, edit = -1 }) { const p = P(pid); if (p && (S.d.pid !== pid || S.d.edit !== edit)) S.d = { pid, kg: 1, cut: myCut(p), nofat: false, edit: -1 }; }
 
 /* ---------- the phone's own "back" ---------- */
 // Telegram sends Android's back gesture to the app only while its back button is visible, otherwise it closes the app.
@@ -112,7 +112,7 @@ function dragUp(e) {
   drag.on = false; setTimeout(() => { drag.moved = false; }, 60);
   if (nb && e.type === 'pointerup' && (flick || (far && !against))) {
     haptic('select');
-    const at = nb.how === 'back' || (INTRO.includes(S.screen) && dir === -1) ? stepBack(place()) : stepTo(place(), nb.screen, nb.params);
+    const at = nb.how === 'back' ? stepBack(place()) : stepTo(place(), nb.screen, nb.params);
     FX.kind = 'drag'; const from = S.screen; Object.assign(S, at); onEnter(from); queued = false; paint();
   } else { DRAG.cancel(); if (dirty) draw(); }
   dirty = false;
@@ -267,7 +267,7 @@ const A = {
     const v = val(el), id = el.dataset.id; haptic('select');
     if (v === 'fikrlar') return navigate('fikrlar', { pid: S.params.pid });
     if (v === 'malumot') S.form = { name: (S.user && S.user.name) || '', phone: S.form.phone || (S.user && S.user.phone) || '' };
-    if (v === 'manzil' && ['rasmiy', 'malumot'].includes(S.screen) && !((S.user && S.user.addresses) || []).length) return A.addrNew();
+    if (v === 'manzil' && ['rasmiy', 'malumot', 'savat'].includes(S.screen) && !((S.user && S.user.addresses) || []).length) return A.addrNew();
     if (v === 'guruh') return navigate('guruh', S.group && S.group.status === 'open' ? { code: S.group.code } : {});
     if (v === 'narx') S.offer = '';
     navigate(v, id ? { id: Number(id) } : {});
@@ -278,10 +278,7 @@ const A = {
   open: (el) => openUrl(val(el)),
 
   // introduction and registration
-  obNext: () => { const i = INTRO.indexOf(S.screen); if (i < 0) { navigate('ob1', {}, 'fade'); S.hist = []; } else navigate(INTRO[i + 1]); },
   skip: () => navigate('bosh', {}, 'push'),
-  regPhone: () => askContact((p) => { S.form = { name: S.user.name || '', phone: p }; haptic('success'); navigate('malumot'); }),
-  regNext: () => { if (!digitsOk(S.form.phone)) { FX.shake('#tel'); haptic('error'); return toast(t('Raqamni to‘liq yozing', 'Введите номер полностью')); } S.form.name = S.form.name || S.user.name || ''; navigate('malumot'); },
   regSave: async () => {
     const f = S.form, first = !S.user.registered;
     if (String(f.name).trim().length < 2) { FX.shake('#ism'); return toast(t('Ismingizni yozing', 'Напишите имя')); }
@@ -296,10 +293,9 @@ const A = {
 
   // catalogue
   cat: (el) => { S.cat = val(el); haptic('select'); draw(); },
-  cats: (el) => { S.cat = val(el); navigate('katalog'); },
   setQ: (el) => { S.q = val(el); draw(); },
   clearQ: () => { S.q = ''; draw(); },
-  product: (el) => { const p = P(val(el)); if (!p) return; haptic('select'); S.d = { pid: p.id, kg: p.is_bone ? 1 : 2, cut: defaultCut(p), nofat: false, edit: -1 }; if (p.left != null && p.left >= .5) S.d.kg = Math.min(S.d.kg, Math.floor(p.left * 2) / 2); navigate('mahsulot', { pid: p.id }, FX.lead(el) ? 'hero' : 'push'); },
+  product: (el) => { const p = P(val(el)); if (!p) return; haptic('select'); S.d = { pid: p.id, kg: p.is_bone ? 1 : 2, cut: myCut(p), nofat: false, edit: -1 }; if (p.left != null && p.left >= .5) S.d.kg = Math.min(S.d.kg, Math.floor(p.left * 2) / 2); navigate('mahsulot', { pid: p.id }, FX.lead(el) ? 'hero' : 'push'); },
   // favourites
   favTog: (el) => {
     const d = S.d, at = favAt(d), list = favs().slice(), old = S.user.favs;
@@ -318,14 +314,15 @@ const A = {
   homeAdd: () => { haptic('select'); try { TG.addToHomeScreen(); } catch (e) { toast(t('Bu telefonda ishlamadi', 'На этом телефоне не получилось')); } },
   homeNo: () => { store.set('hs', 1); haptic('select'); draw(); },
   sound: (el) => { const v = el.parentNode.querySelector('video'); v.muted = !v.muted; el.classList.toggle('on', !v.muted); haptic('select'); v.play().catch(() => {}); },
-  quick: (el) => { const p = P(val(el)); if (!p || isOut(p)) return; added(el, p.id, [{ pid: p.id, kg: 1, cut: defaultCut(p) }]); },
+  quick: (el) => { const p = P(val(el)); if (!p || isOut(p)) return; added(el, p.id, [{ pid: p.id, kg: 1, cut: myCut(p, true) }]); },
   quickSet: (el) => { const b = S.settings.bundles.find((x) => x.id === val(el)); if (b) added(el, b.id, b.items); },
   bundle: (el) => { const b = S.settings.bundles.find((x) => x.id === val(el)); if (b) toCart(b.items, el); },
   cut: (el) => { S.d.cut = val(el); haptic('select'); draw(); },
   nofat: () => { S.d.nofat = !S.d.nofat; haptic('select'); draw(); },
+  kgSet: (el) => { if (S.d.kg === idx(el)) return; S.d.kg = idx(el); haptic('select'); draw(); },
   kg: (el) => { const n = Math.min(100, Math.max(.5, S.d.kg + idx(el))); if (n === S.d.kg) return; S.d.kg = n; haptic('select'); draw(); },
   addD: (el) => {
-    const d = S.d, p = P(d.pid); if (!p || isOut(p)) return;
+    const d = S.d, p = P(d.pid); if (!p || isOut(p)) return; likeCut(p.id, d.cut);
     if (d.edit >= 0) { const n = S.cart.length; S.cart.splice(d.edit, 1); addItems([d]); if (S.cart.length === n) S.cart.splice(d.edit, 0, S.cart.pop()); saveCart(); haptic('success'); return back(); }
     addItems([d]); haptic('success'); FX.leadHero(); navigate('savat', {}, 'tocart');
   },
@@ -353,6 +350,13 @@ const A = {
   tolerance: () => { S.co.tolerance = !S.co.tolerance; haptic('select'); draw(); },
   useBonus: () => { S.co.useBonus = !S.co.useBonus; haptic('select'); requestQuote(true); draw(); },
   slot: (el) => { S.co.slot = val(el); S.co.date = ''; haptic('select'); requestQuote(true); pickedBack(); },
+  calOpen: (el) => { const m = val(el), cur = m === 'co.date' ? S.co.date : S.wedding.date; haptic('select'); openSheet({ type: 'kun', m, ym: (cur || dayLimit()[0]).slice(0, 7) }); },
+  calMove: (el) => { const s = S.sheet, d = new Date(s.ym + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + idx(el)); s.ym = d.toISOString().slice(0, 7); haptic('select'); draw(); },
+  day2: (el) => {
+    haptic('select'); S.sheet = null;
+    if (el.dataset.id !== 'co.date') { S.wedding.date = S.wedding.date === val(el) ? '' : val(el); return draw(); }
+    S.co.date = val(el); requestQuote(true); pickedBack();
+  },
   payPick: (el) => { S.co.pay = val(el); haptic('select'); pickedBack(); },
   phoneSave: () => { const p = String(S.co.phone || phoneOf()).trim(); if (!digitsOk(p)) { FX.shake('#ph'); haptic('error'); return toast(t('Raqamni to‘liq yozing', 'Введите номер полностью')); } S.co.phone = p; closeSheet(); if (S.user && S.user.phone !== p) saveProfile({ phone: p }); },
   reqPhone: () => askContact((p) => { S.co.phone = p; if (S.user) S.user.phone = p; haptic('success'); S.sheet = null; toast(t('Raqam ulandi', 'Номер привязан')); }),
@@ -391,7 +395,7 @@ const A = {
   addrPick: (el) => {
     const a = S.user.addresses[idx(el)]; if (!a) return; haptic('select');
     if (a.lat == null) { S.place = { ...a }; navigate('xarita'); return toast(t('Endi xaritada belgilang', 'Теперь отметьте на карте')); }
-    S.co.addr = a; store.set('addr', a); requestQuote(true); pickedBack('rasmiy', 'malumot');
+    S.co.addr = a; store.set('addr', a); requestQuote(true); pickedBack('rasmiy', 'malumot', 'savat');
   },
   addrDel: (el) => { const list = S.user.addresses.slice(), [x] = list.splice(idx(el), 1); S.user.addresses = list; if (S.co.addr && x && S.co.addr.lat === x.lat && S.co.addr.lng === x.lng) { S.co.addr = null; store.set('addr', null); } haptic('medium'); draw(); saveProfile({ addresses: list }); },
   locate: () => locate(),
@@ -402,7 +406,7 @@ const A = {
     S.co.addr = a; store.set('addr', a); haptic('success');
     const list = [a, ...((S.user && S.user.addresses) || []).filter((x) => x.text !== a.text)].slice(0, 5);
     if (S.user) S.user.addresses = list;
-    const h = S.hist; if (h.length > 1 && h[h.length - 1].screen === 'manzil' && ['rasmiy', 'malumot'].includes(h[h.length - 2].screen)) S.hist = h.slice(0, -1);
+    const h = S.hist; if (h.length > 1 && h[h.length - 1].screen === 'manzil' && ['rasmiy', 'malumot', 'savat'].includes(h[h.length - 2].screen)) S.hist = h.slice(0, -1);
     back(); if (S.user) saveProfile({ addresses: list });
   },
 
@@ -450,7 +454,7 @@ const A = {
   groupShare: () => shareLink(`https://t.me/${S.bot}?start=g_${S.group.code}`, t('Birga olsak, go‘sht ulgurji narxda tushadi. Qo‘shiling!', 'Возьмём мясо вместе по оптовой цене. Присоединяйтесь!')),
   groupCheckout: () => { S.co.groupCode = S.group.code; S.co.offer = null; navigate('rasmiy'); },
   day: (el) => { S.day = idx(el); haptic('select'); draw(); },
-  subSave: async () => { const items = S.params.items || S.cart, r = await quiet(() => api('subSave', { items, weekday: S.day })); if (!r) return; S.subs = r; haptic('success'); back(); toast(t(`${weekdays()[S.day]} kunlari eslatamiz`, `Напомним: ${low(weekdays()[S.day])}`)); },
+  subSave: async () => { const { items } = weekItems(), r = await quiet(() => api('subSave', { items, weekday: S.day })); if (!r) return; S.subs = r; haptic('success'); back(); toast(t(`${weekdays()[S.day]} kunlari eslatamiz`, `Напомним: ${low(weekdays()[S.day])}`)); },
   subDel: async (el) => { const r = await quiet(() => api('subDelete', { id: idx(el) })); if (r) { S.subs = r; haptic('medium'); draw(); } },
   shareN: (el) => { S.shareN = Math.max(1, Math.min(3, (S.share && S.share.left) || 1, S.shareN + idx(el))); haptic('select'); draw(); },
   shareBook: async () => { if (!phoneOf()) return openSheet({ type: 'telefon' }); S.placing = true; draw(); const r = await quiet(() => api('shareBook', { count: Math.min(S.shareN, S.share.left), phone: phoneOf() })); S.placing = false; if (r) { S.share = r; S.shareN = 1; haptic('success'); toast(t('Hissa band qilindi', 'Доля забронирована')); } else refreshShare(); draw(); },
@@ -497,7 +501,6 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   const el = e.target, k = el.dataset && el.dataset.change;
-  if (k === 'date') { requestQuote(true); if (el.value) pickedBack(); }
   if (k === 'photo' && el.files && el.files[0]) { try { const ph = await compress(el.files[0]); if (S.sheet) S.sheet.photo = ph; draw(); } catch (er) { toast(t('Rasm ochilmadi', 'Фото не открылось')); } }
 });
 // a photo that Telegram no longer gives: the drawn meat stands in for it, never an empty frame
@@ -607,7 +610,7 @@ async function linked() {
   if (g && S.user) { const x = await quiet(() => api('groupGet', { code: g })); if (x) { S.group = x; return { screen: 'guruh', params: { code: x.code } }; } }
   const o = qs.get('o') || (sp.startsWith('o_') ? sp.slice(2) : '');
   if (o && orderOf(o)) return { screen: 'kuzatish', params: { id: Number(o) }, hist: [{ screen: 'buyurtmalar', params: {} }] };
-  return location.hash === '#katalog' ? { screen: 'katalog', params: {} } : null;
+  return null;
 }
 async function boot() {
   document.documentElement.lang = S.lang; paint();
@@ -629,7 +632,7 @@ async function boot() {
   if (!S.settings.delivery.enabled) S.co.mode = 'olib';
   const to = await linked(), intro = !to && needsIntro(S.user, S.orders, store.get('ob', 0));
   S.ready = true; FX.next('fade');
-  if (intro) { S.screen = 'splash'; S.form.name = S.user.name || ''; setTimeout(() => { if (S.screen === 'splash') A.obNext(); }, 2600); }
+  if (intro) S.screen = 'tanish';
   else if (to) { Object.assign(S, { screen: to.screen, params: to.params, hist: to.hist || [] }); onEnter(''); }
   else onEnter('');
   draw(); askHome(); if (S.cart.length) syncCart();

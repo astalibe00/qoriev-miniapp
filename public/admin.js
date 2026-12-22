@@ -83,6 +83,8 @@ const PAGES = {
   security: { g: 'Do‘kon', icon: 'shield', t: 'Xavfsizlik', view: () => VIEW_SECURITY() },
   backup: { g: 'Do‘kon', icon: 'archive', t: 'Zaxira nusxa', boxes: ['backup'] }
 };
+// what the butcher opens every day stands first; settings are behind one button
+const MAIN_PAGES = ['post', 'complaints', 'reviews', 'stats', 'promo'];
 const today = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const isFuture = (o) => o.scheduled && o.scheduled > today();
 const firstName = (n) => String(n || '').split(' ')[0];
@@ -245,10 +247,13 @@ const VIEWS = {
       ${PRODUCTS_LIST()}`;
   },
   more() {
-    const groups = {};
-    for (const [id, p] of Object.entries(PAGES)) (groups[p.g] = groups[p.g] || []).push([id, p]);
-    return Object.entries(groups).map(([g, list]) => `<div class="sec-t">${g}</div><div class="mlist">${list.map(([id, p]) => { const b = p.badge ? p.badge() : 0; return `<button data-a="page" data-v="${id}"><span class="ic">${aic(p.icon, 20)}</span><span class="tl">${esc(p.t)}</span>${b ? `<i class="cnt">${b}</i>` : ''}${CHEV}</button>`; }).join('')}</div>`).join('')
-      + `<div class="hint" style="text-align:center">Qoriev’s · v${esc((S.ann && S.ann.latest.version) || '')}</div>`;
+    const item = ([id, p]) => { const b = p.badge ? p.badge() : 0; return `<button data-a="page" data-v="${id}"><span class="ic">${aic(p.icon, 20)}</span><span class="tl">${esc(p.t)}</span>${b ? `<i class="cnt">${b}</i>` : ''}${CHEV}</button>`; };
+    const all = Object.entries(PAGES), rest = all.filter(([id]) => !MAIN_PAGES.includes(id)), groups = {};
+    for (const [id, p] of rest) (groups[p.g] = groups[p.g] || []).push([id, p]);
+    return `<div class="mlist">${MAIN_PAGES.map((id) => item([id, PAGES[id]])).join('')}</div>
+      <button class="btn ghost" data-a="moreAll" aria-expanded="${!!S.moreAll}">${S.moreAll ? 'Yig‘ish' : `Yana ${rest.length} ta bo‘lim`}</button>
+      ${S.moreAll ? Object.entries(groups).map(([g, list]) => `<div class="sec-t">${g}</div><div class="mlist">${list.map(item).join('')}</div>`).join('') : ''}
+      <div class="hint" style="text-align:center">Qoriev’s · v${esc((S.ann && S.ann.latest.version) || '')}</div>`;
   }
 };
 const CHEV = '<svg aria-hidden="true" class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
@@ -482,6 +487,7 @@ const A = {
   page: (el) => { S.page = el.dataset.v; S.promo = S.codes = S.revs = S.sec = null; window.scrollTo(0, 0); render(); },
   back: () => { if (S.dirty && !confirm('O‘zgarishlar saqlanmadi. Chiqib ketamizmi?')) return; if (S.dirty) { S.dirty = false; S.settings = JSON.parse(JSON.stringify(S.data.settings)); } S.page = ''; window.scrollTo(0, 0); render(); },
   goto: (el) => { const [tab, page] = el.dataset.v.split(':'); S.tab = tab; S.page = page || ''; if (el.dataset.f) S.ofilter = el.dataset.f; window.scrollTo(0, 0); render(); },
+  moreAll: () => { S.moreAll = !S.moreAll; render(); },
   ofilter: (el) => { S.ofilter = el.dataset.v; render(); },
   cfilter: (el) => { S.cfilter = el.dataset.v; S.cust = null; render(); loadCustomers(); },
   openOrder: (el) => { const id = Number(el.dataset.id); markSeen(id); S.sheet = { type: 'order', id }; renderSheet(); },

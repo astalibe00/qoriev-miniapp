@@ -1,5 +1,5 @@
 // State, words and arithmetic shared by the screens (screens.js) and the actions (app.js).
-import { TABS, isTab } from './nav.js?v=20261222b';
+import { TABS, isTab } from './nav.js?v=20261222c';
 
 export const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -61,6 +61,11 @@ export const slots = () => [
   ['tush', t('Tushlikka', 'К обеду'), '12:00–14:00'], ['kech', t('Kechki ovqatga', 'К ужину'), '17:00–19:00']];
 export const slotText = () => { const x = slots().find((s) => s[0] === S.co.slot) || slots()[0]; return x[0] === 'tez' ? x[1] : `${x[1]} (${x[2]})`; };
 
+// days that can be chosen: the server books up to 30 days ahead (lib/orders.js)
+export const dayLimit = () => [plusDays(1), plusDays(30)];
+export const dayName = (ymd) => (ymd === plusDays(1) ? t('Ertaga', 'Завтра') : weekdays()[new Date(ymd + 'T00:00:00Z').getUTCDay()]);
+export const monthName = (ym) => { const n = Number(ym.slice(5, 7)) - 1, R = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'], u = MON.uz[n]; return `${S.lang === 'ru' ? R[n] : u[0].toUpperCase() + u.slice(1)} ${ym.slice(0, 4)}`; };
+
 /* ---------- products ---------- */
 export const P = (pid) => S.products.find((p) => p.id === pid);
 export const pname = (p) => (p ? t(p.name_uz, p.name_ru) : '');
@@ -70,6 +75,19 @@ export const isSaw = (i) => !!i.saw || i.cut === 'arra';
 export const isOut = (p) => !p || p.stock === 'tugadi' || !(p.price > 0) || (p.left != null && p.left < 0.5);
 export const unitPrice = (p, kg) => (p.wholesale_kg > 0 && p.wholesale_price > 0 && kg >= p.wholesale_kg ? p.wholesale_price : p.price);
 export const defaultCut = (p) => { const c = p.cuts && p.cuts.length ? p.cuts : ['butun']; return c.includes('butun') ? 'butun' : c[0]; };
+// the way this customer had this meat cut last time: kept on the phone, else taken from the last order
+export const likeCut = (pid, cut) => { if (CUTS[cut]) store.set('cuts', { ...store.get('cuts', {}), [pid]: cut }); };
+export function myCut(p, free) {
+  const has = (c) => c && (p.cuts || []).includes(c) && !(free && c === 'arra'), old = () => { for (const o of S.orders) for (const i of o.items) if (i.pid === p.id && !i.gift && has(i.cut)) return i.cut; return ''; };
+  const c = store.get('cuts', {})[p.id]; return has(c) ? c : old() || defaultCut(p);
+}
+// what a weekly reminder is made of: the chosen order, the cart, or simply the last order
+export function weekItems() {
+  if (S.screen === 'haftalik' && S.params.items) return { items: S.params.items, from: '' };
+  if (S.cart.length) return { items: S.cart, from: 'cart' };
+  const o = S.orders.find((x) => x.status !== 'cancelled' && x.items.some((i) => !i.gift && P(i.pid)));
+  return o ? { items: o.items.filter((i) => !i.gift && P(i.pid)).map(({ pid, kg, cut, nofat, saw }) => ({ pid, kg, cut, nofat, saw })), from: 'last' } : { items: [], from: '' };
+}
 export const photoUrl = (id) => '/api/photo?id=' + encodeURIComponent(id);
 // A butcher's cut chart with the bought part filled in, for products that have neither a photo nor a drawing.
 const COW = {
@@ -138,9 +156,9 @@ export function padState() {
 
 /* ---------- order words ---------- */
 export const stageNames = (o) => (o.mode === 'olib'
-  ? [t('Qabul qilindi', 'Принят'), t('Qassob tasdiqladi', 'Подтверждён'), t('Tortildi', 'Взвешено'), t('Tayyor', 'Готово'), t('Olib ketildi', 'Получено')]
-  : [t('Qabul qilindi', 'Принят'), t('Qassob tasdiqladi', 'Подтверждён'), t('Tortildi', 'Взвешено'), t('Yo‘lda', 'В пути'), t('Yetkazildi', 'Доставлено')]);
-export const stageNotes = (o) => [t('Qassob buyurtmani ko‘rdi', 'Мясник увидел заказ'), t('Go‘shtni tayyorlayapti', 'Готовит мясо'), t('Tarozi rasmi yuborildi', 'Фото весов отправлено'), o.mode === 'olib' ? t('Rastada kutyapmiz', 'Ждём на рынке') : t('Go‘sht sizga kelyapti', 'Мясо едет к вам'), t('Yoqimli ishtaha!', 'Приятного аппетита!')];
+  ? [t('Yuborildi', 'Отправлен'), t('Qassob tasdiqladi', 'Подтверждён'), t('Tortildi', 'Взвешено'), t('Tayyor', 'Готово'), t('Olib ketildi', 'Получено')]
+  : [t('Yuborildi', 'Отправлен'), t('Qassob tasdiqladi', 'Подтверждён'), t('Tortildi', 'Взвешено'), t('Yo‘lda', 'В пути'), t('Yetkazildi', 'Доставлено')]);
+export const stageNotes = (o) => [t('Qassob javobini kutyapmiz', 'Ждём ответа мясника'), t('Go‘shtni tayyorlayapti', 'Готовит мясо'), o.photo ? t('Tarozi rasmi pastda', 'Фото весов ниже') : t('Aniq vazn va summa ma’lum', 'Точный вес и сумма известны'), o.mode === 'olib' ? t('Rastada kutyapmiz', 'Ждём на рынке') : t('Go‘sht sizga kelyapti', 'Мясо едет к вам'), t('Yoqimli ishtaha!', 'Приятного аппетита!')];
 export const statusWord = (o) => (o.status === 'cancelled' ? t('Bekor qilindi', 'Отменён') : o.confirm_needed ? t('Tasdiqlang', 'Подтвердите') : stageNames(o)[o.status === 'done' ? 4 : Math.min(o.stage, 4)]);
 export const orderSum = (o) => o.final_total || o.total;
 export const dueOf = (o) => Math.max(0, orderSum(o) - (o.deposit_paid || 0));
