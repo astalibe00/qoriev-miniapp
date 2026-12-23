@@ -11,6 +11,7 @@ import { setReview } from '../lib/reviews.js';
 import { dayReport, reportText } from '../lib/report.js';
 import { sendBanner, orderBtn } from '../lib/ads.js';
 import { onAdMessage, onAdCallback } from '../lib/adcraft.js';
+import { visit } from '../lib/links.js';
 import { sendView, turn, promise, dressSoon } from '../lib/botmenu.js';
 import { esc } from '../lib/esc.js';
 import { allow, burst, forgetLimit, note } from '../lib/guard.js';
@@ -29,6 +30,8 @@ async function onMessage(m, base) {
   const chatId = m.chat.id, from = m.from || {};
   if (m.chat.type !== 'private') return;
   if (!isAdmin(from.id) && !burst('bot:' + from.id, 25, 60)) return; // a flood is not answered
+  const ad = /^\/start\s+r_([A-Za-z0-9]{2,20})$/.exec(String(m.text || '')); // came by an advertising link
+  const known = !ad || !!(await getUser(from.id)); // asked before the row is made, to tell a newcomer
   const user = await upsertUser(from, '');
   const ru = user.lang === 'ru';
   const text = String(m.text || m.caption || '').trim();
@@ -51,7 +54,7 @@ async function onMessage(m, base) {
 
   if (text === '/royxat' || text === '/reg' || text === '/register') return startRegistration(user, chatId);
   if (text.startsWith('/start')) {
-    const param = text.split(' ')[1] || '';
+    const param = ad ? await visit(ad[1], from.id, !known) : text.split(' ')[1] || '';
     if (param.startsWith('ref')) await upsertUser(from, param);
     let url = base, label = '';
     if (/^g_[A-Z0-9]+$/i.test(param)) { url = base + '/?g=' + param.slice(2).toUpperCase(); label = ru ? '👥 Открыть общий заказ' : '👥 Guruh buyurtmasini ochish'; }

@@ -13,7 +13,7 @@ const dateUz = (d) => { const x = tz(d); return `${x.getUTCDate()}-${MONTHS[x.ge
 const timeUz = (d) => { const x = tz(d); return `${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`; };
 const haptic = (t) => { try { TG && TG.HapticFeedback && (['success', 'error', 'warning'].includes(t) ? TG.HapticFeedback.notificationOccurred(t) : TG.HapticFeedback.impactOccurred('light')); } catch (e) {} };
 
-const S = { tab: 'home', page: '', ofilter: 'new', oq: '', cfilter: 'all', cq: '', cust: null, ann: null, data: null, settings: null, products: [], seen: new Set(JSON.parse(localStorage.getItem('qadm-seen') || '[]')), sheet: null, dirty: false, own: { text: '', photo: '', promo: '' }, post: { text: '', photo: '', broadcast: false }, focus: Number((location.hash.match(/^#o(\d+)/) || [])[1]) || 0 };
+const S = { tab: 'home', page: '', ofilter: 'new', oq: '', cfilter: 'all', cq: '', cust: null, ann: null, data: null, settings: null, products: [], seen: new Set(JSON.parse(localStorage.getItem('qadm-seen') || '[]')), sheet: null, dirty: false, own: { text: '', photo: '', promo: '' }, links: null, link: null, post: { text: '', photo: '', broadcast: false }, focus: Number((location.hash.match(/^#o(\d+)/) || [])[1]) || 0 };
 
 async function api(action, data = {}) {
   const r = await fetch('/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': TG ? TG.initData : '' }, body: JSON.stringify({ action, ...data }) });
@@ -49,6 +49,7 @@ const AI = {
   users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4-6.3',
   pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z', coin: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v10M15 9.5c-.5-1-1.600-1.500-3-1.500-1.800 0-3 .8-3 2s1 1.700 3 2 3 .9 3 2-1.200 2-3 2c-1.400 0-2.500-.5-3-1.500', ticket: 'M3 7h18v3.500a1.800 1.800 0 0 0 0 3.500V17.500H3V14a1.800 1.800 0 0 0 0-3.500zM14 7v10.500', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4',
+  link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.500 1.500M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.500-1.500',
   check: 'M5 12l5 5 9-10', print: 'M7 8V3h10v5M6 18H4v-8h16v8h-2M7 14h10v7H7z'
 };
 const aic = (n, size = 18) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;vertical-align:-3px"><path d="${AI[n]}"/></svg>`;
@@ -70,6 +71,7 @@ const PAGES = {
   post: { g: 'Marketing', icon: 'cam', t: 'Bugungi go‘sht: rasm va video', view: () => VIEW_POST() },
   ads: { g: 'Marketing', icon: 'mega', t: 'Botda reklama', view: () => VIEW_ADS() },
   codes: { g: 'Marketing', icon: 'ticket', t: 'Promokodlar', view: () => VIEW_CODES() },
+  links: { g: 'Marketing', icon: 'link', t: 'Reklama havolalari', view: () => VIEW_LINKS() },
   nudge: { g: 'Marketing', icon: 'bell', t: 'Savatni eslatish', boxes: ['nudge'] },
   announce: { g: 'Marketing', icon: 'mega', t: 'Yangilanish xabarlari', view: () => VIEW_ANNOUNCE() },
   promo: { g: 'Marketing', icon: 'tag', t: 'Chegirma va savdolashish', boxes: ['evening', 'bargain'] },
@@ -85,7 +87,7 @@ const PAGES = {
   backup: { g: 'Do‘kon', icon: 'archive', t: 'Zaxira nusxa', boxes: ['backup'] }
 };
 // what the butcher opens every day stands first; settings are behind one button
-const MAIN_PAGES = ['post', 'ads', 'complaints', 'reviews', 'stats', 'promo'];
+const MAIN_PAGES = ['post', 'ads', 'links', 'complaints', 'reviews', 'stats', 'promo'];
 const today = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const isFuture = (o) => o.scheduled && o.scheduled > today();
 const firstName = (n) => String(n || '').split(' ')[0];
@@ -354,7 +356,7 @@ function VIEW_STATS() {
       <div class="box"><h2 class="bh">Eng ko‘p olingan (30 kun)</h2>${st.top.length ? st.top.map((x) => `<div class="sw-row"><span>${esc(x.name)}</span><b class="num">${kgT(Math.round(x.kg * 10) / 10)} kg</b></div>`).join('') : '<div class="hint">Hali ma’lumot yo‘q</div>'}</div>`;
   }
 const loading = '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>';
-const DID = { price: 'Narx o‘zgardi', adSend: 'Reklama yuborildi', adOwn: 'Reklama yuborildi', settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
+const DID = { linkSave: 'Reklama havolasi saqlandi', linkDelete: 'Reklama havolasi o‘chirildi', price: 'Narx o‘zgardi', adSend: 'Reklama yuborildi', adOwn: 'Reklama yuborildi', settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
 function VIEW_SECURITY() {
   if (!S.sec) { S.sec = { wait: true }; api('admin.security').then((x) => { S.sec = x; render(); }).catch(() => { S.sec = null; }); }
   if (S.sec.wait) return loading;
@@ -400,6 +402,29 @@ function VIEW_CODES() {
       <div class="kpis k3"><div class="kpi"><span>Buyurtma</span><b>${p.orders}</b></div><div class="kpi"><span>Tushum</span><b class="num">${fmt(p.revenue)}</b></div><div class="kpi"><span>Chegirma</span><b class="num">${fmt(p.given)}</b></div></div>
       <div class="row"><button class="btn bordo sm" data-a="prCopy" data-v="${esc(p.code)}">Havolani nusxalash</button><button class="btn ghost sm" data-a="prEdit" data-v="${esc(p.code)}">O‘zgartirish</button></div></div>`).join('') || '<div class="empty" style="min-height:220px"><div class="t">Hali promokod yo‘q</div><div class="s">Instagram, varaqa yoki do‘stlar uchun alohida kod oching. Qaysi biri buyurtma keltirayotgani shu yerda ko‘rinadi.</div></div>'}
     <div class="hint" style="padding:0 4px">Havolani bosgan mijozda kod o‘zi yozilgan holda ochiladi. Tushum yakunlangan buyurtmalardan hisoblanadi.</div>`;
+}
+// advertising links (lib/links.js): one for every place the shop is advertised in
+const adUrl = (c) => `https://t.me/${S.data.bot}?start=r_${c}`;
+function VIEW_LINKS() {
+  if (!S.links) { S.links = { wait: true }; api('admin.links').then((x) => { S.links = x; render(); }).catch(() => { S.links = null; }); }
+  if (S.links.wait) return loading;
+  const e = S.link, off = (p) => (p.kind === 'sum' ? `−${fmt(p.value)} so‘m` : `−${p.value}%`);
+  if (e) return `<div class="box"><h2 class="bh">${e.code ? esc(e.name) : 'Yangi havola'}</h2>
+      <div class="fld"><label>Nomi (faqat siz ko‘rasiz)</label><input class="input" data-lk="name" maxlength="40" value="${esc(e.name)}" placeholder="Masalan: Instagram stories"></div>
+      <div class="fld"><label>Promokod (ixtiyoriy)</label><select class="input" data-lk="promo"><option value="">Promokodsiz</option>${S.links.promos.map((p) => `<option value="${esc(p.code)}" ${p.code === e.promo ? 'selected' : ''}>${esc(p.code)} (${off(p)})</option>`).join('')}${e.promo && !S.links.promos.some((p) => p.code === e.promo) ? `<option value="${esc(e.promo)}" selected>${esc(e.promo)} (ishlamayapti)</option>` : ''}</select></div>
+      <div class="fld"><label>Reklamaga sarflangan pul, so‘m (ixtiyoriy)</label><input class="input" data-lk="cost" inputmode="numeric" value="${esc(e.cost)}" placeholder="0"></div>
+      <div class="hint">Pulni yozsangiz, bitta mijoz sizga qanchaga tushgani hisoblanadi.</div>
+      <div class="row"><button class="btn red" style="flex:1" data-a="lkSave">Saqlash</button><button class="btn ghost" data-a="lkClose">Yopish</button></div>${e.code ? '<button class="btn ghost w" style="color:var(--alert)" data-a="lkDel">O‘chirish</button>' : ''}</div>`;
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–'), row = (l, v) => `<div class="sw-row"><span>${l}</span><b class="num">${v}</b></div>`;
+  const kpi = (l, v) => `<div class="kpi"><span>${l}</span><b class="num" style="font-size:18px;white-space:nowrap">${v}</b></div>`;
+  return `<button class="btn red w" data-a="lkNew">+ Yangi havola</button>${S.links.list.map((x) => `<div class="box"><div class="between"><b style="font-size:18px">${esc(x.name)}</b>${x.promo ? `<span class="tag sm green">${esc(x.promo)}</span>` : ''}</div>
+      <div class="sub" style="word-break:break-all">${esc(adUrl(x.code))}</div>
+      <div class="kpis k3">${kpi('Kirgan', x.people)}${kpi('Yangi', x.fresh)}${kpi('Ro‘yxatda', x.registered)}</div>
+      <div class="kpis k3">${kpi('Xaridor', x.buyers)}${kpi('Buyurtma', x.orders)}${kpi('Tushum', fmt(x.revenue))}</div>
+      <div>${row('Bugun kirgan', x.today)}${row('Havola bosilgan', `${x.clicks} marta`)}${row('Yangilardan ro‘yxatdan o‘tgan', pct(x.registered, x.fresh))}${row('Kirganlardan xarid qilgan', pct(x.buyers, x.people))}${row('Botni bloklagan', x.blocked)}${x.cost ? row('Sarflangan', `${fmt(x.cost)} so‘m`) + row('1 ta ro‘yxatdan o‘tgan narxi', x.registered ? `${fmt(x.cost / x.registered)} so‘m` : '–') + row('1 ta xaridor narxi', x.buyers ? `${fmt(x.cost / x.buyers)} so‘m` : '–') : ''}</div>
+      ${x.days.length ? `<div class="sub">Oxirgi 7 kunda kirganlar: ${x.days.map((d) => `${d.d.slice(8, 10)}.${d.d.slice(5, 7)} – <b>${d.n}</b>`).join(', ')}</div>` : ''}
+      <div class="row"><button class="btn bordo sm" data-a="lkCopy" data-v="${esc(x.code)}">Havolani nusxalash</button><button class="btn ghost sm" data-a="lkEdit" data-v="${esc(x.code)}">O‘zgartirish</button></div></div>`).join('') || '<div class="empty" style="min-height:220px"><div class="t">Hali havola yo‘q</div><div class="s">Instagram, target, varaqa yoki kanal uchun alohida havola oching. Qaysi biri mijoz keltirayotgani shu yerda ko‘rinadi.</div></div>'}
+    <div class="hint" style="padding:0 4px">Kishi botda «Start»ni bosganda sanaladi. O‘zingizning bosishlaringiz sanalmaydi. «Yangi» – botga birinchi marta kirgan. Tushum yakunlangan buyurtmalardan.</div>`;
 }
 function VIEW_COMPLAINTS() {
     const list = S.data.complaints;
@@ -560,7 +585,7 @@ async function loadCustomers() {
 }
 const A = {
   tab: (el) => { if (S.dirty && !confirm('O‘zgarishlar saqlanmadi. Chiqib ketamizmi?')) return; S.dirty = false; if (!S.data.settings || true) S.settings = JSON.parse(JSON.stringify(S.data.settings)); S.tab = el.dataset.v; S.page = ''; window.scrollTo(0, 0); if (S.tab === 'customers' && !S.cust) loadCustomers(); render(); },
-  page: (el) => { S.page = el.dataset.v; S.promo = S.codes = S.revs = S.sec = null; window.scrollTo(0, 0); render(); },
+  page: (el) => { S.page = el.dataset.v; S.promo = S.codes = S.revs = S.sec = S.links = S.link = null; window.scrollTo(0, 0); render(); },
   back: () => { if (S.dirty && !confirm('O‘zgarishlar saqlanmadi. Chiqib ketamizmi?')) return; if (S.dirty) { S.dirty = false; S.settings = JSON.parse(JSON.stringify(S.data.settings)); } S.page = ''; window.scrollTo(0, 0); render(); },
   goto: (el) => { const [tab, page] = el.dataset.v.split(':'); S.tab = tab; S.page = page || ''; if (el.dataset.f) S.ofilter = el.dataset.f; window.scrollTo(0, 0); render(); },
   moreAll: () => { S.moreAll = !S.moreAll; render(); },
@@ -639,6 +664,12 @@ const A = {
   },
   prDel: async () => { if (!confirm('Promokodni o‘chiramizmi? Ishlatilgan kodning hisobi saqlanib qoladi.')) return; try { S.codes = await api('admin.promoDelete', { code: S.promo.code }); S.promo = null; S.ads = null; render(); } catch (e) {} },
   prCopy: async (el) => { const x = promoLink(el.dataset.v); try { await navigator.clipboard.writeText(x); toast('Havola nusxalandi'); } catch (e) { prompt('Havola', x); } },
+  lkNew: () => { S.link = { code: '', name: '', promo: '', cost: '' }; window.scrollTo(0, 0); render(); },
+  lkEdit: (el) => { const x = S.links.list.find((l) => l.code === el.dataset.v); S.link = { code: x.code, name: x.name, promo: x.promo, cost: x.cost || '' }; window.scrollTo(0, 0); render(); },
+  lkClose: () => { S.link = null; render(); },
+  lkSave: async () => { try { const fresh = !S.link.code; S.links = await api('admin.linkSave', { link: { ...S.link, cost: Number(String(S.link.cost || 0).replace(/\s/g, '')) || 0 } }); S.link = null; haptic('success'); toast(fresh ? 'Havola tayyor. Uni nusxalab, reklamaga qo‘ying' : 'Saqlandi'); render(); } catch (e) {} },
+  lkDel: async () => { if (!confirm('Havola va uning statistikasi butunlay o‘chadi. Davom etamizmi?')) return; try { S.links = await api('admin.linkDelete', { code: S.link.code }); S.link = null; render(); } catch (e) {} },
+  lkCopy: async (el) => { const x = adUrl(el.dataset.v); try { await navigator.clipboard.writeText(x); toast('Havola nusxalandi'); } catch (e) { prompt('Havola', x); } },
   adMe: (el) => sendAd(el.dataset.v, true),
   ownMe: () => sendOwnAd(true),
   ownAll: () => sendOwnAd(false),
@@ -680,6 +711,7 @@ document.addEventListener('input', (e) => {
   if (el.dataset.post) S.post[el.dataset.post] = el.value;
   if (el.dataset.ad) S.adExtra = el.value;
   if (el.dataset.own) S.own[el.dataset.own] = el.value;
+  if (el.dataset.lk && S.link) S.link[el.dataset.lk] = el.value;
   if (el.dataset.w != null && S.sheet) S.sheet.kgs[Number(el.dataset.w)] = el.value;
   if (el.dataset.m && S.sheet) { S.sheet[el.dataset.m] = el.value; const say = $('#psay'); if (say && S.sheet.type === 'price') { say.innerHTML = priceSay(S.sheet); document.querySelectorAll('[data-a="pOff"]').forEach((b) => b.classList.remove('on')); } }
 });
@@ -695,7 +727,7 @@ document.addEventListener('change', async (e) => {
   if (el.dataset.change === 'pphoto') { const p = S.products[Number(el.dataset.i)]; if (p._new) return toast('Avval mahsulotni saqlang'); try { S.products = await api('admin.productPhoto', { id: p.id, photo: data }); toast('Rasm yuklandi'); render(); } catch (er) {} }
   if (el.dataset.change === 'cert') { try { const r = await api('admin.upload', { photo: data }); S.settings.trust.certPhoto = r.fileId; S.dirty = true; toast('Ma’lumotnoma yuklandi — saqlashni bosing'); render(); } catch (er) {} }
 });
-$('#refresh').addEventListener('click', () => load(true));
+$('#refresh').addEventListener('click', () => { S.links = null; load(true); });
 $('#backb').addEventListener('click', () => A.back());
 
 async function load(manual) {

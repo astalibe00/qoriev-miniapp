@@ -596,6 +596,30 @@ console.log('own advertisement from the chat');
   n = await size(); r = await call(ADM, 'admin.adOwn', { text: 'Faqat matn', promo: '' }); got = await after(n);
   ok(r.ok && r.data.sent >= 1 && r.data.state.today && got.some((x) => x.method === 'sendMessage' && x.body.chat_id === 3000 && x.body.text === 'Faqat matn'), 'panel: sent to customers', r);
 }
+
+console.log('advertising links');
+{
+  const start = (id, text) => bot({ update_id: 50000 + Math.floor(Math.random() * 1e6), message: { message_id: 800, chat: { id, type: 'private' }, from: { id, first_name: 'Mehmon' }, text } });
+  r = await call(U3, 'admin.linkSave', { link: { name: 'x' } }); ok(r.status === 403, 'only the butcher makes links', r);
+  r = await call(ADM, 'admin.linkSave', { link: { name: ' ' } }); ok(r.status === 400, 'a link needs a name', r);
+  r = await call(ADM, 'admin.linkSave', { link: { name: 'x1', promo: 'YOQ9' } }); ok(r.status === 400, 'unknown promo code refused', r);
+  r = await call(ADM, 'admin.linkSave', { link: { name: 'Instagram stories', promo: 'YANGI5', cost: 100000 } }); const code = r.data.code; ok(r.ok && code === 'INSTAGRAMSTORIES', 'a link is made', r);
+  r = await call(ADM, 'admin.linkSave', { link: { name: 'Instagram stories' } }); ok(r.ok && r.data.code !== code, 'the same name gets its own address', r);
+  let n = (await log()).length;
+  await start(8801, '/start r_' + code); await start(8801, '/start r_' + code.toLowerCase()); await start(8802, '/start r_' + code); await start(1000, '/start r_' + code); await start(3000, '/start r_' + code);
+  const sent = (await log()).slice(n).find((x) => x.method === 'sendPhoto' && x.body.chat_id === 8801);
+  ok(sent && sent.body.reply_markup.inline_keyboard[0][0].web_app.url === B + '/?p=YANGI5', 'the link carries its promo code', sent);
+  const [u] = await q('SELECT reg_param FROM qv_users WHERE id = 8801'); ok(u.reg_param === 'p_YANGI5', 'and keeps it through registration', u);
+  await q('UPDATE qv_users SET registered = true WHERE id = 8801');
+  await q(`INSERT INTO qv_orders (user_id, items, status, total, final_total) VALUES (8801, '[]'::jsonb, 'done', 90000, 95000), (8801, '[]'::jsonb, 'cancelled', 50000, NULL), (8802, '[]'::jsonb, 'active', 40000, NULL)`);
+  await q(`UPDATE qv_users SET bot_blocked = true WHERE id = 8802`);
+  r = await call(ADM, 'admin.links'); const l = r.data.list.find((x) => x.code === code);
+  ok(l.people === 3 && l.fresh === 2 && l.clicks === 4 && l.registered === 1 && l.blocked === 1 && l.today === 3 && l.days[0].n === 3, 'visitors: unique, new, registered; the butcher not counted', l);
+  ok(l.buyers === 2 && l.orders === 2 && l.revenue === 95000 && l.cost === 100000, 'orders and money of those who came', l);
+  r = await call(ADM, 'admin.linkSave', { link: { code, name: 'Stories 2', promo: '', cost: 5 } }); ok(r.ok && r.data.list.find((x) => x.code === code).people === 3, 'renaming keeps the numbers', r);
+  r = await call(ADM, 'admin.linkDelete', { code }); ok(r.ok && !r.data.list.some((x) => x.code === code) && !(await q(`SELECT 1 FROM qv_link_hits WHERE code = '${code}'`)).length, 'a link can be deleted', r);
+  n = (await log()).length; await start(8803, '/start r_' + code); ok((await log()).slice(n).some((x) => x.method === 'sendPhoto' && x.body.chat_id === 8803), 'an old address still opens the bot');
+}
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

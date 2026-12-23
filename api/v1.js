@@ -9,6 +9,7 @@ import { announceState, announceStep, announceSoon } from '../lib/announce.js';
 import { jobsSoon } from '../lib/jobs.js';
 import { adsState, sendAd } from '../lib/ads.js';
 import { sendOwn, livePromos } from '../lib/adcraft.js';
+import { listLinks, saveLink, deleteLink } from '../lib/links.js';
 import { dressSoon } from '../lib/botmenu.js';
 import { reviewSummary, productReviews, adminReviews, setReview, reviewKb } from '../lib/reviews.js';
 import { listPromos, savePromo, cleanCode } from '../lib/promo.js';
@@ -467,6 +468,10 @@ const admin = {
     if (r.error) throw new UserError('ad', r.error);
     return { ...r, state: await adPage(ctx.appUrl) };
   },
+  // advertising links and their numbers
+  async links() { return listLinks(); },
+  async linkSave(ctx, b) { const r = await saveLink(b.link || {}); if (r.error) throw new UserError('link', r.error); return { ...(await listLinks()), code: r.code }; },
+  async linkDelete(ctx, b) { await deleteLink(str(b.code, 20)); return listLinks(); },
   async upload(ctx, b) { return { fileId: (await uploadPhoto(b.photo, '📄 Fayl')).fileId }; },
   async complaintDone(ctx, b) {
     await sql`UPDATE qv_complaints SET status = 'closed' WHERE id = ${Number(b.id)}`;
@@ -499,7 +504,7 @@ const PHOTO = new Set(['complaint', 'admin.weigh', 'admin.productPhoto', 'admin.
 // written to the journal: what changes money, data or access
 const JOURNAL = { settings: () => '', costs: () => '', product: (b) => b.product && b.product.id, price: (b) => `${str(b.id, 40)}: ${Number(b.price) || 0}${Number(b.sale_price) ? `, chegirmada ${Number(b.sale_price)}${b.sale_until ? ` (${str(b.sale_until, 10)} gacha)` : ''}` : ''}`, promoSave: (b) => b.promo && b.promo.code, promoDelete: (b) => b.code, block: (b) => `${b.userId} ${b.blocked ? 'bloklandi' : 'ochildi'}`, noShow: (b) => '#' + b.id,
   stock: (b) => `${b.id}: ${b.kg == null || b.kg === '' ? 'hisobsiz' : b.kg + ' kg'}`, reviewSet: (b) => `#${b.id} ${b.ok ? 'ko‘rsatildi' : 'yashirildi'}`, cancel: (b) => '#' + b.id, stage: (b) => `#${b.id} → ${b.stage}`, weigh: (b) => `#${b.id}: ${(Array.isArray(b.kgs) ? b.kgs : []).join(', ')} kg`, shareCancel: (b) => '#' + b.id, backup: () => 'barcha ma’lumotlar', announce: (b) => (b.send ? 'yuborildi' : null),
-  adSend: (b) => (b.me ? null : `${b.id} hammaga`), adOwn: (b) => (b.me ? null : `o‘z reklamasi hammaga${b.promo ? ', ' + str(b.promo, 20) : ''}`), post: (b) => (b.broadcast ? 'hammaga yuborildi' : 'ilovaga'), messageUser: (b) => String(b.userId) };
+  linkSave: (b) => str(b.link && b.link.name, 40), linkDelete: (b) => str(b.code, 20), adSend: (b) => (b.me ? null : `${b.id} hammaga`), adOwn: (b) => (b.me ? null : `o‘z reklamasi hammaga${b.promo ? ', ' + str(b.promo, 20) : ''}`), post: (b) => (b.broadcast ? 'hammaga yuborildi' : 'ilovaga'), messageUser: (b) => String(b.userId) };
 const own = (o, k) => (Object.hasOwn(o, k) && typeof o[k] === 'function' ? o[k] : null);
 
 export default async function handler(req, res) {

@@ -37,6 +37,7 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 **Qassob paneli** (`/admin.html`, botda `/admin`):
 - **Botda reklama.** Tayyor bannerni tanlab, avval o‘ziga, keyin hammaga yuborish. Kuniga bittadan, rad etganlarga bormaydi.
 - **O‘z reklamangiz (botda).** `/reklama` → rasm, video yoki matn yuboring → ko‘rib chiqing, promokod tanlang → hammaga yuboring. Yangi mijozda tugma «Ro‘yxatdan o‘tish» bo‘ladi. Xuddi shuni qassob panelida ham qilsa bo‘ladi (Botda reklama → O‘z reklamangiz: rasm va matn; video faqat botda).
+- **Reklama havolalari.** Har bir reklama joyiga alohida havola (`t.me/BOT?start=r_KOD`, promokod bilan ham bo‘ladi): nechta odam kirgani, yangilari, ro‘yxatdan o‘tgani, xaridorlar, buyurtma, tushum va 1 mijoz narxi.
 - **Buyurtmalar.** Qabul qilish, tortish (aniq kg va tarozi rasmi), yo‘lga chiqarish, yetkazildi deb belgilash, bekor qilish, mijozga yozish.
 - **Mahsulotlar.** Eng tepada «Narx va chegirma»: narx, ulgurji narx, chegirma (foiz yoki aniq narx) va muddati. Pastda qoldiq (bor / kam / tugadi), rasm, kesish turlari.
 - **Sozlamalar.** Hammasi shu yerdan o‘zgaradi, kod yozish shart emas:
