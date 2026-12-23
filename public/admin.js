@@ -13,7 +13,7 @@ const dateUz = (d) => { const x = tz(d); return `${x.getUTCDate()}-${MONTHS[x.ge
 const timeUz = (d) => { const x = tz(d); return `${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`; };
 const haptic = (t) => { try { TG && TG.HapticFeedback && (['success', 'error', 'warning'].includes(t) ? TG.HapticFeedback.notificationOccurred(t) : TG.HapticFeedback.impactOccurred('light')); } catch (e) {} };
 
-const S = { tab: 'home', page: '', ofilter: 'new', oq: '', cfilter: 'all', cq: '', cust: null, ann: null, data: null, settings: null, products: [], seen: new Set(JSON.parse(localStorage.getItem('qadm-seen') || '[]')), sheet: null, dirty: false, post: { text: '', photo: '', broadcast: false }, focus: Number((location.hash.match(/^#o(\d+)/) || [])[1]) || 0 };
+const S = { tab: 'home', page: '', ofilter: 'new', oq: '', cfilter: 'all', cq: '', cust: null, ann: null, data: null, settings: null, products: [], seen: new Set(JSON.parse(localStorage.getItem('qadm-seen') || '[]')), sheet: null, dirty: false, own: { text: '', photo: '', promo: '' }, post: { text: '', photo: '', broadcast: false }, focus: Number((location.hash.match(/^#o(\d+)/) || [])[1]) || 0 };
 
 async function api(action, data = {}) {
   const r = await fetch('/api/v1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': TG ? TG.initData : '' }, body: JSON.stringify({ action, ...data }) });
@@ -354,7 +354,7 @@ function VIEW_STATS() {
       <div class="box"><h2 class="bh">Eng ko‘p olingan (30 kun)</h2>${st.top.length ? st.top.map((x) => `<div class="sw-row"><span>${esc(x.name)}</span><b class="num">${kgT(Math.round(x.kg * 10) / 10)} kg</b></div>`).join('') : '<div class="hint">Hali ma’lumot yo‘q</div>'}</div>`;
   }
 const loading = '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>';
-const DID = { price: 'Narx o‘zgardi', adSend: 'Reklama yuborildi', settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
+const DID = { price: 'Narx o‘zgardi', adSend: 'Reklama yuborildi', adOwn: 'Reklama yuborildi', settings: 'Sozlamalar saqlandi', costs: 'Kelish narxi o‘zgardi', product: 'Mahsulot o‘zgardi', promoSave: 'Promokod saqlandi', promoDelete: 'Promokod o‘chirildi', block: 'Mijoz', noShow: 'Kelmadi deb belgilandi', cancel: 'Buyurtma bekor qilindi', stage: 'Bosqich', weigh: 'Tortildi', shareCancel: 'Hissa bekor qilindi', backup: 'Zaxira yuklab olindi', announce: 'Yangilanish xabari', post: 'Bugungi go‘sht', messageUser: 'Mijozga xabar', stock: 'Qoldiq', reviewSet: 'Fikr', denied: 'Begona rad etildi', forget: 'Mijoz ma’lumotini o‘chirdi' };
 function VIEW_SECURITY() {
   if (!S.sec) { S.sec = { wait: true }; api('admin.security').then((x) => { S.sec = x; render(); }).catch(() => { S.sec = null; }); }
   if (S.sec.wait) return loading;
@@ -424,13 +424,39 @@ function VIEW_POST() {
 function VIEW_ADS() {
   const a = S.ads;
   if (!a) { loadAds(); return '<div class="empty"><div class="spinner" style="color:var(--bordo)"></div></div>'; }
-  const name = (id) => (a.list.find((x) => x.id === id) || { name: id }).name;
+  const name = (id) => (id === 'maxsus' ? 'o‘z reklamangiz' : (a.list.find((x) => x.id === id) || { name: id }).name);
   return `<div class="box"><h2 class="bh">Mijozlarga reklama yuborish</h2><div class="sub">${a.audience} ta mijoz oladi${a.last ? ` · oxirgisi: ${esc(name(a.last.id))}, ${esc(a.last.day)}, ${Number(a.last.sent) || 0} ta` : ''}</div>
       <div class="fld"><label>Qo‘shimcha so‘z (ixtiyoriy)</label><input class="input" data-ad="extra" maxlength="200" value="${esc(S.adExtra || '')}" placeholder="Masalan: faqat bugun"></div>
       <div class="hint">${a.today ? '<b>Bugun reklama yuborilgan.</b> Keyingisini ertaga yuborasiz. ' : ''}Narx va foizlar sozlamalardan o‘zi olinadi. Kuniga bitta reklama ketadi, mijoz xohlasa uni o‘chirib qo‘yadi.</div></div>
+    ${VIEW_OWN_AD(a)}
+    <div class="hint" style="padding:0 4px">Tayyor bannerlar:</div>
     ${a.list.map((x) => `<div class="box"><h2 class="bh">${esc(x.name)}</h2><img src="${esc(x.photo)}" alt="" loading="lazy" style="width:100%;border-radius:14px;display:block">
       <div class="tgprev">${x.text.replace(/\n/g, '<br>')}</div>
       <div class="acts"><button class="btn ghost sm" data-a="adMe" data-v="${x.id}" ${S.adBusy ? 'disabled' : ''}>O‘zimga yuborish</button><button class="btn red sm" data-a="adAll" data-v="${x.id}" ${S.adBusy || a.today || !a.audience ? 'disabled' : ''}>${S.adBusy === x.id ? 'Yuborilmoqda…' : 'Hammaga yuborish'}</button></div></div>`).join('')}`;
+}
+// the butcher's own advertisement (lib/adcraft.js): the preview shows what a newcomer gets
+function VIEW_OWN_AD(a) {
+  const o = S.own, promos = a.promos || [];
+  if (o.promo && !promos.some((p) => p.code === o.promo)) o.promo = '';
+  return `<div class="box"><h2 class="bh">O‘z reklamangiz</h2>
+      ${o.photo ? `<img src="${o.photo}" alt="" style="width:100%;border-radius:14px;max-height:360px;object-fit:contain"><button class="btn ghost sm" data-a="ownNoPhoto">Rasmni olib tashlash</button>` : ''}
+      <label class="btn ghost sm" style="cursor:pointer">${aic('cam')} ${o.photo ? 'Rasmni almashtirish' : 'Rasm tanlash'}<input type="file" accept="image/*" class="sr" data-change="ownPhoto"></label>
+      <div class="fld"><label>Matn</label><textarea class="input" data-own="text" rows="4" style="min-height:110px;padding-top:12px" maxlength="1000" placeholder="Masalan: YANGI5 promokodi bilan 5% chegirma">${esc(o.text)}</textarea></div>
+      <div class="fld"><label>Promokod</label><select class="input" data-own="promo"><option value="">Promokodsiz</option>${promos.map((p) => `<option value="${esc(p.code)}" ${p.code === o.promo ? 'selected' : ''}>${esc(p.code)} (−${p.kind === 'sum' ? fmt(p.value) + ' so‘m' : p.value + '%'})</option>`).join('')}</select></div>
+      <div class="hint">Yangi mijozda reklama tagida <b>«📝 Ro‘yxatdan o‘tish»</b>, ro‘yxatdan o‘tganda <b>buyurtma</b> tugmasi chiqadi. Video bilan reklama uchun botga <b>/reklama</b> deb yozing.</div>
+      <div class="acts"><button class="btn ghost sm" data-a="ownMe" ${S.adBusy ? 'disabled' : ''}>O‘zimga yuborish</button><button class="btn red sm" data-a="ownAll" ${S.adBusy || a.today || !a.audience ? 'disabled' : ''}>${S.adBusy === 'own' ? 'Yuborilmoqda…' : 'Hammaga yuborish'}</button></div></div>`;
+}
+async function sendOwnAd(me) {
+  const o = S.own;
+  if (!o.text.trim() && !o.photo) return toast('Rasm tanlang yoki matn yozing');
+  if (!me && !confirm(`Reklama ${S.ads.audience} ta mijozga yuboriladi. Qaytarib bo‘lmaydi. Davom etamizmi?`)) return;
+  S.adBusy = me ? 'me' : 'own'; render();
+  try {
+    const r = await api('admin.adOwn', { text: o.text, photo: o.photo || undefined, promo: o.promo, me });
+    S.ads = r.state; haptic('success'); toast(me ? 'Botga yuborildi, ko‘ring' : `Yuborildi: ${r.sent} ta mijozga`);
+    if (!me) S.own = { text: '', photo: '', promo: '' };
+  } catch (e) {}
+  S.adBusy = ''; render();
 }
 async function loadAds() { try { S.ads = await api('admin.ads'); render(); } catch (e) {} }
 async function sendAd(id, me) {
@@ -609,11 +635,14 @@ const A = {
   prSave: async () => {
     const p = { ...S.promo }; for (const k of ['value', 'min_goods', 'max_discount', 'per_user', 'total_limit']) p[k] = Number(String(p[k] || 0).replace(/\s/g, '')) || 0;
     if (!p._old && S.codes.some((x) => x.code === String(p.code).toUpperCase().replace(/[^A-Z0-9]/g, ''))) return toast('Bunday kod bor');
-    try { S.codes = await api('admin.promoSave', { promo: p }); S.promo = null; haptic('success'); toast('Saqlandi'); render(); } catch (e) {}
+    try { S.codes = await api('admin.promoSave', { promo: p }); S.promo = null; S.ads = null; haptic('success'); toast('Saqlandi'); render(); } catch (e) {}
   },
-  prDel: async () => { if (!confirm('Promokodni o‘chiramizmi? Ishlatilgan kodning hisobi saqlanib qoladi.')) return; try { S.codes = await api('admin.promoDelete', { code: S.promo.code }); S.promo = null; render(); } catch (e) {} },
+  prDel: async () => { if (!confirm('Promokodni o‘chiramizmi? Ishlatilgan kodning hisobi saqlanib qoladi.')) return; try { S.codes = await api('admin.promoDelete', { code: S.promo.code }); S.promo = null; S.ads = null; render(); } catch (e) {} },
   prCopy: async (el) => { const x = promoLink(el.dataset.v); try { await navigator.clipboard.writeText(x); toast('Havola nusxalandi'); } catch (e) { prompt('Havola', x); } },
   adMe: (el) => sendAd(el.dataset.v, true),
+  ownMe: () => sendOwnAd(true),
+  ownAll: () => sendOwnAd(false),
+  ownNoPhoto: () => { S.own.photo = ''; render(); },
   adAll: (el) => { if (confirm(`Reklama ${S.ads.audience} ta mijozga yuboriladi. Davom etamizmi?`)) sendAd(el.dataset.v, false); },
   annSend: async () => { if (!confirm('Yangilanish xabari barcha mijozlarga yuboriladi. Davom etamizmi?')) return; try { S.ann = await api('admin.announce', { send: true }); toast(`Yuborildi: ${S.ann.sent}`); render(); } catch (e) {} },
   noShow: async (el) => { if (!confirm('Mijoz kelmadimi? Buyurtma yopiladi va hisobga olinadi.')) return; try { replaceOrder(await api('admin.noShow', { id: Number(el.dataset.id) })); S.sheet = null; render(); toast('Belgilandi'); load(); } catch (e) {} },
@@ -650,6 +679,7 @@ document.addEventListener('input', (e) => {
   if (el.dataset.pr && S.promo) S.promo[el.dataset.pr] = el.value;
   if (el.dataset.post) S.post[el.dataset.post] = el.value;
   if (el.dataset.ad) S.adExtra = el.value;
+  if (el.dataset.own) S.own[el.dataset.own] = el.value;
   if (el.dataset.w != null && S.sheet) S.sheet.kgs[Number(el.dataset.w)] = el.value;
   if (el.dataset.m && S.sheet) { S.sheet[el.dataset.m] = el.value; const say = $('#psay'); if (say && S.sheet.type === 'price') { say.innerHTML = priceSay(S.sheet); document.querySelectorAll('[data-a="pOff"]').forEach((b) => b.classList.remove('on')); } }
 });
@@ -661,6 +691,7 @@ document.addEventListener('change', async (e) => {
   try { data = await compress(el.files[0]); } catch (er) { return toast(er.message); }
   if (el.dataset.change === 'wphoto') { S.sheet.photo = data; renderSheet(); }
   if (el.dataset.change === 'postPhoto') { S.post.photo = data; render(); }
+  if (el.dataset.change === 'ownPhoto') { S.own.photo = data; render(); }
   if (el.dataset.change === 'pphoto') { const p = S.products[Number(el.dataset.i)]; if (p._new) return toast('Avval mahsulotni saqlang'); try { S.products = await api('admin.productPhoto', { id: p.id, photo: data }); toast('Rasm yuklandi'); render(); } catch (er) {} }
   if (el.dataset.change === 'cert') { try { const r = await api('admin.upload', { photo: data }); S.settings.trust.certPhoto = r.fileId; S.dirty = true; toast('Ma’lumotnoma yuklandi — saqlashni bosing'); render(); } catch (er) {} }
 });

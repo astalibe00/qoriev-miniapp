@@ -10,11 +10,12 @@ import { jobsSoon } from '../lib/jobs.js';
 import { setReview } from '../lib/reviews.js';
 import { dayReport, reportText } from '../lib/report.js';
 import { sendBanner, orderBtn } from '../lib/ads.js';
+import { onAdMessage, onAdCallback } from '../lib/adcraft.js';
 import { sendView, turn, promise, dressSoon } from '../lib/botmenu.js';
 import { esc } from '../lib/esc.js';
 import { allow, burst, forgetLimit, note } from '../lib/guard.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 }; // an advertisement to several hundred customers takes a while
 
 async function reply(chatId, text, extra = {}) {
   return tgSafe('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...extra });
@@ -31,6 +32,9 @@ async function onMessage(m, base) {
   const user = await upsertUser(from, '');
   const ru = user.lang === 'ru';
   const text = String(m.text || m.caption || '').trim();
+
+  // butcher: an advertisement of his own, being made (lib/adcraft.js)
+  if (isAdmin(from.id) && (await onAdMessage(m, from, base))) return;
 
   // registration answers (phone, name, address) come first; commands still work in between
   if (user.reg_step && (!text.startsWith('/') || m.contact || m.location)) {
@@ -172,6 +176,7 @@ async function onCallback(q, base) {
     return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: u && u.lang === 'ru' ? 'Больше не напомним' : 'Endi eslatmaymiz' });
   }
   if (!isAdmin(from.id)) return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: 'Faqat qassob uchun' });
+  if (data.startsWith('rk:')) return onAdCallback(q, base);
   const rv = /^rv:(\d+):([01])$/.exec(data);
   if (rv || data === 'vx') {
     let word = 'Topilmadi';

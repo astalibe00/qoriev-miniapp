@@ -549,6 +549,53 @@ const left = JSON.stringify([await q('SELECT name, username, phone, addresses, c
 ok(!/Dilnoza|dilnoza|Xolova|1234567|salom/.test(left), 'nothing personal remains', left); const [{ t: money }] = await q('SELECT final_total AS t FROM qv_orders WHERE id = ' + co.id); ok(money > 0, 'the shop’s sums stay');
 r = await call(C, 'boot'); ok(!r.data.user.name && !r.data.user.username, 'and Telegram does not fill the name in again', r.data.user);
 r = await call(C, 'register', { name: 'Dilnoza', phone: '+998901234567' }); ok(r.ok && r.data.name === 'Dilnoza', 'coming back is possible');
+
+console.log('own advertisement from the chat');
+{
+  const boss = (extra) => bot({ update_id: 30000 + Math.floor(Math.random() * 1e6), message: { message_id: extra.message_id || 500, chat: { id: 1000, type: 'private' }, from: ADM, ...extra } });
+  const tap = (data) => bot({ update_id: 40000 + Math.floor(Math.random() * 1e6), callback_query: { id: 'k', from: ADM, data, message: { message_id: 600, chat: { id: 1000 } } } });
+  const after = async (n) => (await log()).slice(n);
+  const size = async () => (await log()).length;
+  await q(`DELETE FROM qv_settings WHERE key = 'ad_last'`);
+  await q(`UPDATE qv_users SET registered = false, notif = COALESCE(notif, '{}'::jsonb) || '{"ads":true}'::jsonb, bot_blocked = false, forgotten = false, blocked = false WHERE id = 3000`);
+  r = await call(ADM, 'admin.promoSave', { promo: { code: 'YANGI5', kind: 'percent', value: 5, per_user: 1 } }); ok(r.ok, 'a promo code for the advertisement', r);
+  let n = await size(); await msg(900, { text: '/reklama' }); ok(!(await after(n)).some((x) => /Yangi reklama/.test(x.body.text || '')), 'a customer cannot start one');
+  n = await size(); await boss({ text: '/reklama' }); ok((await after(n)).some((x) => /Yangi reklama/.test(x.body.text || '')), '/reklama asks for the content');
+  const words = 'Yangi go‘sht! YANGI5 bilan 5% chegirma';
+  n = await size(); await boss({ message_id: 501, photo: [{ file_id: 'small' }, { file_id: 'BIG' }], caption: words, caption_entities: [{ type: 'bold', offset: 0, length: 10 }] });
+  let got = await after(n); const prev = got.find((x) => x.method === 'sendPhoto'), ctl = got.find((x) => x.method === 'sendMessage');
+  ok(prev && prev.body.chat_id === 1000 && prev.body.photo === 'BIG' && prev.body.caption === words && prev.body.caption_entities[0].type === 'bold', 'preview: the picture and words as typed', prev);
+  ok(prev && /Ro‘yxatdan/.test(prev.body.reply_markup.inline_keyboard[0][0].text) && prev.body.reply_markup.inline_keyboard[0][0].web_app.url === B + '/?p=YANGI5', 'the code in the text is on the register button', prev && prev.body.reply_markup);
+  ok(ctl && JSON.stringify(ctl.body.reply_markup).includes('rk:501:go') && !got.some((x) => x.body.chat_id === 3000), 'nothing goes out before the butcher says so', got);
+  n = await size(); await tap('rk:501:p:'); ok((await after(n)).some((x) => x.method === 'editMessageReplyMarkup' && x.body.reply_markup.inline_keyboard[0][0].web_app.url === B), 'the code can be taken off');
+  await tap('rk:501:p:YANGI5');
+  n = await size(); await tap('rk:501:go'); got = await after(n); ok(got.some((x) => x.method === 'editMessageText' && /qaytarib/.test(x.body.text)) && !got.some((x) => x.method === 'sendPhoto'), 'asks once more before sending', got);
+  n = await size(); await bot({ update_id: 41, callback_query: { id: 'z', from: U3, data: 'rk:501:yes', message: { message_id: 1, chat: { id: 3000 } } } }); ok(!(await after(n)).some((x) => x.method === 'sendPhoto'), 'a customer cannot press send');
+  n = await size(); await Promise.all([tap('rk:501:yes'), tap('rk:501:yes')]); got = await after(n);
+  const to = got.filter((x) => x.method === 'sendPhoto' && x.body.chat_id === 3000);
+  ok(to.length === 1 && to[0].body.reply_markup.inline_keyboard[0][0].web_app.url === B + '/?p=YANGI5' && to[0].body.reply_markup.inline_keyboard[1][0].callback_data === 'na', 'sent once, even on a double tap, with the opt-out button', to);
+  ok(got.some((x) => x.method === 'editMessageText' && /yuborildi/.test(x.body.text)), 'the butcher is told how many', got.filter((x) => x.method === 'editMessageText'));
+  await boss({ text: '/reklama' }); await boss({ message_id: 502, text: 'Ertaga ham keling' });
+  await tap('rk:502:go'); n = await size(); await tap('rk:502:yes'); got = await after(n);
+  ok(got.some((x) => /kuniga bittadan/.test(x.body.text || '')) && !got.some((x) => x.body.chat_id === 3000), 'one a day, shared with the banners', got);
+  n = await size(); await tap('rk:501:yes'); ok((await after(n)).some((x) => /eskirgan/.test(x.body.text || '')), 'an old button does nothing');
+  n = await size(); await boss({ text: '/bekor' }); ok((await after(n)).some((x) => /bekor qilindi/.test(x.body.text || '')), '/bekor drops the draft');
+  // the same from the panel
+  const pic = 'data:image/jpeg;base64,' + Buffer.alloc(200, 1).toString('base64');
+  r = await call(U3, 'admin.adOwn', { text: 'x' }); ok(r.status === 403, 'panel: a customer cannot advertise', r);
+  r = await call(ADM, 'admin.ads'); ok(r.data.promos.some((p) => p.code === 'YANGI5'), 'panel: live promo codes offered', r.data);
+  r = await call(ADM, 'admin.adOwn', { text: '  ' }); ok(r.status === 400, 'panel: empty advertisement refused', r);
+  r = await call(ADM, 'admin.adOwn', { text: 'a'.repeat(1100), photo: pic }); ok(r.status === 400, 'panel: too long for a caption', r);
+  r = await call(ADM, 'admin.adOwn', { text: 'x', promo: 'YOQ1' }); ok(r.status === 400, 'panel: unknown promo code', r);
+  n = await size(); r = await call(ADM, 'admin.adOwn', { text: 'Birinchi qator\nIkkinchi <b>', photo: pic, promo: 'YANGI5', me: true }); got = await after(n);
+  const mine = got.find((x) => x.method === 'sendPhoto' && /Birinchi/.test(x.body.caption || ''));
+  ok(r.ok && mine && mine.body.chat_id === 1000 && mine.body.caption === 'Birinchi qator\nIkkinchi <b>' && !mine.body.parse_mode && mine.body.reply_markup.inline_keyboard[0][0].web_app.url === B + '/?p=YANGI5' && !got.some((x) => x.body.chat_id === 3000), 'panel: preview to the butcher only, words as typed', got);
+  ok(got.some((x) => x.method === 'deleteMessage'), 'panel: the upload message is removed');
+  r = await call(ADM, 'admin.adOwn', { text: 'x' }); ok(r.status === 400 && /kuniga bittadan/.test(r.error), 'panel: one a day too', r);
+  await q(`DELETE FROM qv_settings WHERE key = 'ad_last'`);
+  n = await size(); r = await call(ADM, 'admin.adOwn', { text: 'Faqat matn', promo: '' }); got = await after(n);
+  ok(r.ok && r.data.sent >= 1 && r.data.state.today && got.some((x) => x.method === 'sendMessage' && x.body.chat_id === 3000 && x.body.text === 'Faqat matn'), 'panel: sent to customers', r);
+}
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
