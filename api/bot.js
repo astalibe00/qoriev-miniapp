@@ -1,10 +1,11 @@
 import { sql, ensureDb, hasDb, getSettings, saveSettings, getProducts, upsertUser, getUser, orderOut } from '../lib/db.js';
 import { tg, tgSafe, isAdmin, appUrl, webhookSecret, safeEqual, webAppButton, ADMIN_IDS } from '../lib/tg.js';
-import { setStage, weigh, cancel, splitTotal, createOrder, cleanPhone, UserError } from '../lib/orders.js';
+import { setStage, weigh, cancel, createOrder, cleanPhone, UserError } from '../lib/orders.js';
 import { preCheckout, paid } from '../lib/payments.js';
 import { parseOrderText, encodeCart, CUTS, localNow } from '../lib/logic.js';
-import { adminText, adminKeyboard, notifyAdminsText, fmt } from '../lib/notify.js';
-import { startRegistration, handleRegistration } from '../lib/register.js';
+import { adminText, adminKeyboard, toWeigh, weighHint, fmt } from '../lib/notify.js';
+import { offerAsk, askBtn, onAsk, onReply } from '../lib/ask.js';
+import { startRegistration, handleRegistration, isStop } from '../lib/register.js';
 import { announceSoon } from '../lib/announce.js';
 import { jobsSoon } from '../lib/jobs.js';
 import { setReview } from '../lib/reviews.js';
@@ -26,6 +27,27 @@ function openKb(url, text = '🥩 Buyurtma berish') {
   return { inline_keyboard: [[{ ...webAppButton(text, url), style: 'danger' }]] };
 }
 
+// "#1001 2.15" or, for several products, "#1001 1.8 1.4"
+function weights(text) {
+  const m = /#(\d{3,7})((?:(?:\s*[,;+]\s+|\s*\+\s*|\s+)\d+(?:[.,]\d+)?(?:\s*(?:kg|кг))?)+)/i.exec(text);
+  return m ? { id: Number(m[1]), kgs: m[2].match(/\d+(?:[.,]\d+)?/g).map((x) => Number(x.replace(',', '.'))), whole: m[0].length === text.length } : null;
+}
+async function weighByText(chatId, from, w, fileId, base) {
+  try {
+    const rows = await sql`SELECT * FROM qv_orders WHERE id = ${w.id}`;
+    if (!rows[0]) return reply(chatId, 'Bunday buyurtma yo‘q.');
+    const o = orderOut(rows[0]), need = toWeigh(o);
+    // one total cannot be shared out between products of different prices: every product is weighed by itself
+    if (o.status === 'active' && w.kgs.length !== need.length) return reply(chatId, `❗ #${o.id} da ${need.length} ta mahsulot bor, vazn esa ${w.kgs.length} ta yozildi. Har birini alohida, shu tartibda yozing:\n${need.map((l, i) => `${i + 1}. ${esc(l.name_uz)} (buyurtma ${String(Number(l.kg)).replace('.', ',')} kg)`).join('\n')}\n\nMasalan: <code>${weighHint(o)}</code>`);
+    const left = [...w.kgs], n = await weigh(o.id, o.items.map((l) => (l.gift ? undefined : left.shift())), fileId, base);
+    await note(from.id, 'weigh', `#${n.id}: ${w.kgs.join(', ')} kg (bot)`);
+    return reply(chatId, `⚖️ #${n.id} tortildi: ${fmt(n.final_total)} so‘m${n.confirm_needed ? '\n⚠️ Farq katta — mijoz tasdiqlashi kutilmoqda.' : ''}`, { reply_markup: adminKeyboard(n, base) });
+  } catch (e) {
+    if (!(e instanceof UserError)) console.error('weigh', e);
+    return reply(chatId, '❗ ' + esc(e instanceof UserError ? e.message : 'Xatolik. Qayta urinib ko‘ring.'));
+  }
+}
+
 async function onMessage(m, base) {
   const chatId = m.chat.id, from = m.from || {};
   if (m.chat.type !== 'private') return;
@@ -36,11 +58,14 @@ async function onMessage(m, base) {
   const ru = user.lang === 'ru';
   const text = String(m.text || m.caption || '').trim();
 
+  // butcher: his Reply to a customer's question goes back to the customer (lib/ask.js)
+  if (isAdmin(from.id) && (await onReply(m, from))) return;
+
   // butcher: an advertisement of his own, being made (lib/adcraft.js)
   if (isAdmin(from.id) && (await onAdMessage(m, from, base))) return;
 
   // registration answers (phone, name, address) come first; commands still work in between
-  if (user.reg_step && (!text.startsWith('/') || m.contact || m.location)) {
+  if ((user.reg_step || isStop(text)) && (!text.startsWith('/') || m.contact || m.location)) {
     if (await handleRegistration(m, user, base)) return;
   }
 
@@ -49,7 +74,7 @@ async function onMessage(m, base) {
       await sql`UPDATE qv_users SET phone = ${cleanPhone('+' + String(m.contact.phone_number).replace(/^\+/, ''))} WHERE id = ${from.id}`;
       return reply(chatId, ru ? '✅ Номер сохранён.' : '✅ Raqamingiz saqlandi.', { reply_markup: { remove_keyboard: true } });
     }
-    return;
+    if (!user.registered || isAdmin(from.id)) return;
   }
 
   if (text === '/royxat' || text === '/reg' || text === '/register') return startRegistration(user, chatId);
@@ -91,21 +116,12 @@ async function onMessage(m, base) {
     return;
   }
 
-  // butcher: photo with caption "#1001 2.15" weighs an order; "#bugun matn" sets today's post
+  // butcher: "#1001 2.15", with a photo of the scales or without, weighs an order; "#bugun matn" sets today's post
+  if (isAdmin(from.id) && m.text) { const w = weights(text); if (w && w.whole) return weighByText(chatId, from, w, null, base); }
   if (isAdmin(from.id) && m.photo && m.photo.length) {
     const fileId = m.photo[m.photo.length - 1].file_id;
-    const w = /#(\d{3,7})\s+([\d.,]+)/.exec(text);
-    if (w) {
-      try {
-        const rows = await sql`SELECT * FROM qv_orders WHERE id = ${Number(w[1])}`;
-        if (!rows[0]) return reply(chatId, 'Bunday buyurtma yo‘q.');
-        const o = orderOut(rows[0]);
-        const kgs = o.items.length === 1 ? [Number(w[2].replace(',', '.'))] : splitTotal(o, Number(w[2].replace(',', '.')));
-        const n = await weigh(o.id, kgs, fileId, base);
-        await note(from.id, 'weigh', `#${n.id}: ${kgs.join(', ')} kg (bot)`);
-        return reply(chatId, `⚖️ #${n.id} tortildi: ${fmt(n.final_total)} so‘m${n.confirm_needed ? '\n⚠️ Farq katta — mijoz tasdiqlashi kutilmoqda.' : ''}`, { reply_markup: adminKeyboard(n, base) });
-      } catch (e) { return reply(chatId, '❗ ' + esc(e.message)); }
-    }
+    const w = weights(text);
+    if (w) return weighByText(chatId, from, w, fileId, base);
     if (/#bugun/i.test(text)) {
       const s = await getSettings();
       const keep = s.todayPost && s.todayPost.date === localNow().ymd ? { video: s.todayPost.video, poster: s.todayPost.poster } : { video: '', poster: '' };
@@ -113,7 +129,7 @@ async function onMessage(m, base) {
       await saveSettings(s);
       return reply(chatId, '📸 Bugungi go‘sht rasmi ilovaga qo‘yildi. Hammaga yuborish uchun qassob panelidan foydalaning.');
     }
-    return reply(chatId, 'Rasmni buyurtmaga biriktirish uchun izohga yozing: <code>#1001 2.15</code> (buyurtma raqami va tortilgan kg). Bugungi go‘sht uchun: <code>#bugun matn</code>.');
+    return reply(chatId, 'Rasmni buyurtmaga biriktirish uchun izohga yozing: <code>#1001 2.15</code> (buyurtma raqami va tortilgan kg). Bir nechta mahsulot bo‘lsa, har birini alohida: <code>#1001 1.8 1.4</code>. Bugungi go‘sht uchun: <code>#bugun matn</code>.');
   }
 
   // butcher: a video becomes today's video on the home page
@@ -126,25 +142,34 @@ async function onMessage(m, base) {
     return reply(chatId, '🎬 Bugungi go‘sht videosi ilovaning bosh sahifasiga qo‘yildi. Bugun kun oxirigacha turadi.', { reply_markup: { inline_keyboard: [[webAppButton('🥩 Ko‘rish', base)], [{ text: '🗑 Olib tashlash', callback_data: 'vx' }]] } });
   }
 
-  if (m.voice || m.audio) return reply(chatId, ru
-    ? 'Голосовые сообщения пока не распознаю. Напишите заказ текстом или откройте магазин.'
-    : 'Ovozli xabarni hozircha tushunmayman. Buyurtmani yozib yuboring yoki do‘konni oching.', { reply_markup: openKb(base) });
+  // what a person can send; the rest (a pinned message, a changed timer) is Telegram's own and gets no answer
+  const other = m.photo || m.video || m.video_note || m.animation || m.document || m.sticker || m.location || m.contact || m.voice || m.audio;
+  if (!user.registered && !isAdmin(from.id) && (text || other) && !text.startsWith('/')) return startRegistration(user, chatId);
 
-  if (!user.registered && !isAdmin(from.id) && (text || m.location) && !text.startsWith('/')) return startRegistration(user, chatId);
+  if (m.voice || m.audio) {
+    const no = ru ? 'Голосовые сообщения пока не распознаю. Заказ напишите текстом, а вопрос могу передать мяснику.' : 'Ovozli xabarni hozircha tushunmayman. Buyurtmani yozib yuboring, savol bo‘lsa, qassobga yetkazaman.';
+    return isAdmin(from.id) ? reply(chatId, no, { reply_markup: openKb(base) }) : offerAsk(m, user, base, no);
+  }
+  if (!text && other && !isAdmin(from.id)) {
+    if (m.media_group_id && !burst('album:' + m.media_group_id, 1, 60)) return; // an album is several messages: one answer
+    return offerAsk(m, user, base, ru ? 'Передать это мяснику? Он ответит здесь, в чате.' : 'Buni qassobga yuboraymi? U shu yerda, chatda javob beradi.');
+  }
 
   if (text && !text.startsWith('/')) {
     const products = await getProducts();
     const p = parseOrderText(text, products);
-    if (!p.items.length) return reply(chatId, ru
-      ? 'Не понял заказ. Напишите, например: «2 кг окорока кубиками без жира».'
-      : 'Buyurtmani tushunmadim. Masalan shunday yozing: «2 kilo son, kubik, yog‘siz».', { reply_markup: openKb(base) });
+    if (!p.items.length) {
+      const how = ru ? 'Не понял, что заказать. Напишите, например: «2 кг окорока кубиками без жира».' : 'Buyurtmani tushunmadim. Masalan shunday yozing: «2 kilo son, kubik, yog‘siz».';
+      return isAdmin(from.id) ? reply(chatId, how, { reply_markup: openKb(base) }) : offerAsk(m, user, base, how + (ru ? '\n\nЕсли это вопрос, нажмите кнопку: мясник ответит здесь.' : '\n\nSavol bo‘lsa, tugmani bosing: qassob shu yerda javob beradi.'));
+    }
     const byId = Object.fromEntries(products.map((x) => [x.id, x]));
     const lines = p.items.map((i) => {
       const pr = byId[i.pid];
       return `• ${esc(ru ? pr.name_ru : pr.name_uz)} — ${String(i.kg).replace('.', ',')} kg, ${(CUTS[i.cut] || ['', ''])[ru ? 1 : 0].toLowerCase()}${i.nofat ? (ru ? ', без жира' : ', yog‘siz') : ''}${i.saw ? (ru ? ', распил' : ', arralab') : ''}`;
     }).join('\n');
     const url = `${base}/?cart=${encodeURIComponent(encodeCart(p.items))}${p.mode ? '&mode=' + p.mode : ''}`;
-    return reply(chatId, (ru ? 'Понял так:\n' : 'Shunday tushundim:\n') + lines + (ru ? '\n\nОткройте, проверьте и торгуйтесь 👇' : '\n\nOching, tekshiring va savdolashing 👇'), { reply_markup: openKb(url, ru ? '🛒 Оформить' : '🛒 Rasmiylashtirish') });
+    return reply(chatId, (ru ? 'Понял так:\n' : 'Shunday tushundim:\n') + lines + (ru ? '\n\nОткройте, проверьте и торгуйтесь 👇' : '\n\nOching, tekshiring va savdolashing 👇'), { reply_markup: { inline_keyboard: [...openKb(url, ru ? '🛒 Оформить' : '🛒 Rasmiylashtirish').inline_keyboard,
+      ...(text.includes('?') && !isAdmin(from.id) && !user.blocked ? [[askBtn(ru, m.message_id)]] : [])] } }); // "son bormi?" may be a question, not an order
   }
 }
 
@@ -173,6 +198,8 @@ async function onCallback(q, base) {
     return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: ru ? 'Рекламы больше не будет. Включить можно в профиле.' : 'Endi reklama yubormaymiz. Profilda qayta yoqsa bo‘ladi.', show_alert: true });
   }
   if (data.startsWith('sb:')) return subscriptionOrder(q, base);
+  const ask = /^sv:(\d{1,15})$/.exec(data);
+  if (ask) return onAsk(q, Number(ask[1]), base);
   if (data === 'nc') {
     const [u] = await sql`UPDATE qv_users SET notif = COALESCE(notif, '{}'::jsonb) || '{"cart":false}'::jsonb WHERE id = ${from.id} RETURNING lang`;
     if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
@@ -188,9 +215,19 @@ async function onCallback(q, base) {
     if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: word, callback_data: 'noop' }]] } });
     return tgSafe('answerCallbackQuery', { callback_query_id: q.id, text: word });
   }
+  // cancelling cannot be undone and the customer hears of it at once: the first tap only asks
+  const sure = /^c([xn]):(\d{1,9})$/.exec(data);
+  if (sure) {
+    const [row] = await sql`SELECT * FROM qv_orders WHERE id = ${Number(sure[2])}`, o = row && orderOut(row);
+    const reply_markup = sure[1] === 'x' && o && o.status === 'active'
+      ? { inline_keyboard: [[{ text: `✖️ Ha, #${o.id} bekor qilinsin`, callback_data: `cy:${o.id}` }], [{ text: '← Yo‘q, qolsin', callback_data: `cn:${o.id}` }]] }
+      : o ? adminKeyboard(o, base) : { inline_keyboard: [] };
+    if (q.message) await tgSafe('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup });
+    return tgSafe('answerCallbackQuery', { callback_query_id: q.id, ...(sure[1] === 'x' && !(o && o.status === 'active') ? { text: 'Buyurtma allaqachon yopilgan' } : {}) });
+  }
   try {
     let o;
-    const st = /^st:(\d+):(\d)$/.exec(data), cx = /^cx:(\d+)$/.exec(data);
+    const st = /^st:(\d+):(\d)$/.exec(data), cx = /^cy:(\d+)$/.exec(data);
     if (st) o = await setStage(Number(st[1]), Number(st[2]), base);
     else if (cx) o = await cancel(Number(cx[1]), 'Qassob bekor qildi', base);
     if (o) await note(from.id, st ? 'stage' : 'cancel', `#${o.id}${st ? ' → ' + st[2] : ''} (bot)`);
@@ -229,11 +266,11 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(200).send('Qoriev bot ishlayapti');
   if (!safeEqual(req.headers['x-telegram-bot-api-secret-token'] || '', webhookSecret())) return res.status(401).send('bad secret');
   const u = req.body || {};
-  const base = appUrl(req);
+  const base = appUrl(req), money = !!(u.message && u.message.successful_payment);
   try {
-    if (!hasDb) return res.status(200).send('no db');
+    if (!hasDb) return res.status(money ? 500 : 200).send('no db');
     await ensureDb();
-    if (u.message && u.message.successful_payment) { const t = await paid(u.message); if (t) await reply(u.message.chat.id, t); }
+    if (money) { const t = await paid(u.message); if (t) await reply(u.message.chat.id, t); }
     else if (u.message) await onMessage(u.message, base);
     else if (u.callback_query) await onCallback(u.callback_query, base);
     else if (u.pre_checkout_query) await preCheckout(u.pre_checkout_query);
@@ -243,10 +280,12 @@ export default async function handler(req, res) {
     }
   } catch (e) {
     console.error('bot', e);
+    // The customer has paid and it is not written down: Telegram must bring this message again. Repeats are safe (lib/payments.js).
+    if (money) return res.status(500).json({ ok: false });
   }
   dressSoon(base);
   jobsSoon(base);
   announceSoon(base); // a new version is announced to customers in the background
-  // always 200 so Telegram does not retry the same update forever
+  // otherwise always 200 so Telegram does not retry the same update forever
   return res.status(200).json({ ok: true });
 }
