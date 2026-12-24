@@ -14,7 +14,7 @@ process.env.QV_ANY_HOUR = '1'; process.env.QV_NO_AUTO_JOBS = '1'; // the tests r
 process.env.APP_URL = `http://localhost:${PORT}`;
 globalThis.TGLOG = [];
 const realFetch = globalThis.fetch;
-let fileCounter = 0;
+let fileCounter = 0, messageCounter = 5000, busy = 0; // busy: how many calls are answered "too many requests"
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.includes('api.telegram.org/file/') && u.endsWith('.mp4')) return new Response(process.env.TEST_VIDEO ? fs.readFileSync(process.env.TEST_VIDEO) : Buffer.alloc(5 * 1024 * 1024, 7));
@@ -24,13 +24,16 @@ globalThis.fetch = async (url, opts = {}) => {
     let body = {};
     if (opts.body && typeof opts.body === 'string') body = JSON.parse(opts.body);
     else if (opts.body instanceof FormData) { body = Object.fromEntries([...opts.body.entries()].filter(([k]) => k !== 'photo' && k !== 'document')); body._photo = opts.body.has('photo'); body._document = opts.body.has('document') ? opts.body.get('document').name : undefined; }
+    if (busy > 0) { busy--; return new Response(JSON.stringify({ ok: false, error_code: 429, description: 'Too Many Requests: retry after 1', parameters: { retry_after: 1 } }), { status: 429 }); }
     TGLOG.push({ method, body });
     const R = {
+      sendMessage: { message_id: ++messageCounter }, copyMessage: { message_id: ++messageCounter },
       getMe: { id: 1, username: 'qoriev_test_bot' },
       sendPhoto: { message_id: 1, photo: [{ file_id: 'AgACAgIAAxkBAAIBZmF' + 'k'.repeat(20) + (++fileCounter) }] },
       getFile: /^BAAC/.test(body.file_id || '') ? { file_path: 'videos/file_1.mp4', file_size: 5000000 } : { file_path: 'photos/x.jpg' },
       createInvoiceLink: 'https://t.me/$invoice-test'
     };
+    TGLOG[TGLOG.length - 1].result = R[method];
     return new Response(JSON.stringify({ ok: true, result: R[method] ?? true }), { headers: { 'content-type': 'application/json' } });
   }
   return realFetch(url, opts);
@@ -49,6 +52,7 @@ http.createServer(async (req, res) => {
     const rows = await sql(Object.assign([q], { raw: [q] })); // a real template-strings object, as postgres.js requires
     res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify(rows));
   }
+  if (url.pathname === '/__busy') { busy = Number(url.searchParams.get('n')); return res.end('ok'); }
   // test-only: the hourly jobs at a chosen minute of the day
   if (url.pathname === '/__jobs') {
     const { runJobs } = await import(pathToFileURL(path.join(APP, 'lib', 'jobs.js')).href), { localNow } = await import(pathToFileURL(path.join(APP, 'lib', 'logic.js')).href);

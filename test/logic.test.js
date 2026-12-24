@@ -141,3 +141,36 @@ test('settings guard: risky values are clamped', () => {
   assert.equal(s.deposit.percent, 100);
   assert.equal(s.share.id, 'hayit2027');
 });
+
+test('text orders: the phrases people (and the bot itself) really write', () => {
+  const say = (t) => parseOrderText(t, DEFAULT_PRODUCTS).items.map((i) => [i.pid, i.kg, i.cut, i.nofat || i.saw].join(' '));
+  const cases = {
+    // the bot's own examples
+    '1,5 kilo bo‘yin va 1 kilo suyak arralab': ['boyin 1.5 kubik false', 'suyak 1 arra true'],
+    '1,5 кг шеи и 1 кг костей с распилом': ['boyin 1.5 kubik false', 'suyak 1 arra true'],
+    '2 kilo son, yog‘siz': ['son 2 kubik true'],
+    '2 kilo son, kubik, yog‘siz': ['son 2 kubik true'],
+    '2 кг окорока кубиками без жира': ['son 2 kubik true'],
+    // numbers
+    'ertaga soat 5 da 2 kilo son': ['son 2 kubik false'],
+    'soat 17:30 da ikki kilo son': ['son 2 kubik false'],
+    '1 kg 500 gramm son': ['son 1.5 kubik false'],
+    '2 va yarim kilo son': ['son 2.5 kubik false'],
+    'bir yarim kilo son': ['son 1.5 kubik false'],
+    '2кг сон': ['son 2 kubik false'],
+    '700 gramm son': ['son 0.5 kubik false'], // sold in half kilos
+    'son 2,5': ['son 2.5 kubik false'],
+    'son 2 kg,suyak 1 kg': ['son 2 kubik false', 'suyak 1 butun false'],
+    'son, 3 kilo': ['son 3 kubik false'],
+    '3 kilo, son': ['son 3 kubik false'],
+    '2 kilo son, Chilonzor 12-uy': ['son 2 kubik false'],
+    'son, Chilonzor 12-uy, tel 998901234567': ['son 1 kubik false'],
+    // words said after a comma find the product they suit
+    '2 kilo son va 1 kilo suyak, yog‘siz': ['son 2 kubik true', 'suyak 1 butun false'],
+    '2 kilo son va 1 kilo suyak, arralab': ['son 2 kubik false', 'suyak 1 arra true'],
+    'yog‘siz, qiyma, 2 kilo son': ['son 2 qiyma true'],
+    '2 kilo son qiyma, 1 kilo bo‘yin butun': ['son 2 qiyma false', 'boyin 1 butun false'],
+    'qachon yetkazasiz': []
+  };
+  for (const [t, want] of Object.entries(cases)) assert.deepEqual(say(t), want, t);
+});

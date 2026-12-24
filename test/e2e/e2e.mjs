@@ -621,5 +621,109 @@ console.log('advertising links');
   n = (await log()).length; await start(8803, '/start r_' + code); ok((await log()).slice(n).some((x) => x.method === 'sendPhoto' && x.body.chat_id === 8803), 'an old address still opens the bot');
 }
 }
+console.log('bot: everyday use (ADR-011)');
+{
+  const q = async (t) => (await fetch(B + '/__sql', { method: 'POST', body: JSON.stringify({ q: t }) })).json();
+  const size = async () => (await log()).length, after = async (n) => (await log()).slice(n);
+  const jobs = async (min) => (await fetch(B + '/__jobs?min=' + min)).json();
+  let mid = 9000;
+  const from = (id, extra) => bot({ update_id: ++mid, message: { message_id: mid, chat: { id, type: 'private' }, from: { id, first_name: 'Odam' + id }, ...extra } });
+  const tap = (id, data, message_id = 1) => bot({ update_id: ++mid, callback_query: { id: 'cb' + ++mid, from: { id, first_name: 'Odam' + id }, data, message: { message_id, chat: { id, type: 'private' }, text: 'x' } } });
+  const to = (L, id) => L.filter((x) => x.body.chat_id === id && /^send(Message|Photo)$/.test(x.method)).map((x) => x.body.text || x.body.caption);
+  const order = async (u, items, more = {}) => { const x = await call(u, 'order', { items, mode: 'olib', phone: '+998901112233', ...more }); if (!x.ok) console.log('  order failed', x); return x.data; };
+  const one = async (id) => (await q(`SELECT * FROM qv_orders WHERE id = ${id}`))[0];
+  await q('UPDATE qv_products SET day_kg = NULL'); await q('DELETE FROM qv_limits'); await q("UPDATE qv_orders SET status = 'done' WHERE status = 'active'");
+  const A1 = { id: 9101, first_name: 'Anvar', language_code: 'uz' }, A2 = { id: 9102, first_name: 'Bobur', language_code: 'uz' };
+  await call(A1, 'orders'); await call(A2, 'orders');
+
+  // the bot's own example gives what it says
+  let n = await size(); await from(9101, { text: '1,5 kilo bo‘yin va 1 kilo suyak arralab' });
+  let t = to(await after(n), 9101).pop(); ok(/1,5 kg/.test(t) && !/5 kg, /.test(t.replace('1,5 kg', '')), 'half a kilo written with a comma is understood', t);
+
+  // weighing in the chat
+  let o = await order(A1, [{ pid: 'son', kg: 2, cut: 'kubik' }, { pid: 'suyak', kg: 1, cut: 'butun' }]);
+  L = await log(); ok(JSON.stringify(L.filter((x) => x.body.chat_id === 1000).pop().body.reply_markup).includes(`#${o.id} 2 1`), 'the notice shows how to write both weights');
+  n = await size(); await from(1000, { text: `#${o.id} 3.2` });
+  ok((await one(o.id)).stage === 0 && /2 ta mahsulot/.test(to(await after(n), 1000).pop()), 'one total for two products is refused, with an example');
+  n = await size(); await from(1000, { text: `#${o.id} 2150 1` }); ok((await one(o.id)).stage === 0 && /juda ko‘p/.test(to(await after(n), 1000).pop()), 'grams instead of kilos are refused');
+  r = await call(ADM, 'admin.weigh', { id: o.id, kgs: [215, 1] }); ok(r.status === 400 && (await one(o.id)).stage === 0, 'in the panel as well', r);
+  await from(1000, { text: `#${o.id} 1,8 1,4` }); let w = await one(o.id);
+  ok(w.stage === 2 && w.items[0].actualKg === 1.8 && w.items[1].actualKg === 1.4 && w.photo === null, 'two weights without a photo weigh the order', w.items);
+
+  // the first tap on "cancel" only asks
+  o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }]);
+  n = await size(); await tap(1000, `cx:${o.id}`); ok((await one(o.id)).status === 'active' && JSON.stringify(await after(n)).includes(`cy:${o.id}`), 'cancel asks first');
+  await tap(1000, `cn:${o.id}`); ok((await one(o.id)).status === 'active', '"no" keeps the order');
+  await tap(9101, `cy:${o.id}`); ok((await one(o.id)).status === 'active', 'a customer cannot use the butcher’s button');
+  await tap(1000, `cy:${o.id}`); ok((await one(o.id)).status === 'cancelled', '"yes" cancels it');
+
+  // what must be told is told
+  await q(`UPDATE qv_users SET notif = '{"status":false}'::jsonb WHERE id = 9102`);
+  o = await order(A2, [{ pid: 'son', kg: 2, cut: 'kubik' }]);
+  n = await size(); await call(ADM, 'admin.stage', { id: o.id, stage: 1 }); ok(!to(await after(n), 9102).length, 'stages stay silent for who asked so');
+  n = await size(); await call(ADM, 'admin.weigh', { id: o.id, kgs: [3] }); ok(/tasdiqlang/.test(to(await after(n), 9102).pop() || ''), 'but a new sum to confirm is told');
+
+  // time to confirm runs from the weighing, not from the day of the order
+  await q(`UPDATE qv_orders SET created_at = now() - interval '10 days' WHERE id = ${o.id}`);
+  await q(`UPDATE qv_settings SET value = value - 'lastStale' WHERE key = 'main'`); await call(ADM, 'admin.boot');
+  ok((await one(o.id)).status === 'active', 'an old booking weighed today is not closed');
+  await q(`UPDATE qv_orders SET times = times || '{"2": 1}'::jsonb WHERE id = ${o.id}`);
+  await q(`UPDATE qv_settings SET value = value - 'lastStale' WHERE key = 'main'`); n = await size(); await call(ADM, 'admin.boot'); let N = await after(n);
+  ok((await one(o.id)).status === 'cancelled' && /bekor qilindi/.test(to(N, 9102).pop() || ''), 'one never confirmed is closed, and the customer hears of it');
+  ok(to(N, 1000).some((x) => /O‘zi yopilgan/.test(x) && x.includes('#' + o.id)), 'so does the butcher');
+
+  // an order nobody takes
+  o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }]);
+  const late = async (min) => { const k = await size(); await jobs(min); return to(await after(k), 1000).filter((x) => /beri kutyapti/.test(x)).length; };
+  ok((await late(600)) === 0, 'a fresh order is not chased');
+  await q(`UPDATE qv_orders SET created_at = now() - interval '20 minutes' WHERE id = ${o.id}`);
+  ok((await late(23 * 60 + 59)) === 0, 'nor while the stall is closed'); ok((await late(600)) === 1 && (await late(600)) === 0, 'after 15 minutes the butcher is reminded, once');
+  const back = () => q(`UPDATE qv_orders SET times = times || jsonb_build_object('late', (extract(epoch FROM now()) * 1000)::bigint - 46 * 60000) WHERE id = ${o.id}`);
+  await back(); ok((await late(600)) === 1, 'and once more later'); await back(); ok((await late(600)) === 0, 'never a third time');
+
+  // changing the data and changing one's mind
+  await from(9101, { text: '/royxat' }); await from(9101, { text: '+998 90 777 66 55' });
+  n = await size(); await from(9101, { text: '2 kilo son' }); ok(/raqamsiz/.test(to(await after(n), 9101).pop()) && (await q('SELECT name FROM qv_users WHERE id = 9101'))[0].name === 'Anvar', 'an order is not taken for a name');
+  n = await size(); await from(9101, { text: '✖️ Bekor qilish' }); ok((await after(n)).some((x) => x.body.reply_markup && x.body.reply_markup.remove_keyboard) && (await q('SELECT reg_step FROM qv_users WHERE id = 9101'))[0].reg_step === null, 'a registered customer can leave the questions');
+  n = await size(); await from(9101, { text: '2 kilo son' }); ok(/Shunday tushundim/.test(to(await after(n), 9101).pop()), 'and order again');
+  n = await size(); await from(9150, { text: '/start' }); ok(!JSON.stringify(await after(n)).includes('✖️ Bekor qilish'), 'a newcomer has no such button');
+
+  n = await size(); await bot({ update_id: ++mid, message: { message_id: mid, chat: { id: 9150, type: 'private' }, from: { id: 9150, first_name: 'Ali007' }, text: '+998901234599' } });
+  const offered = (await after(n)).pop().body.reply_markup.keyboard[0][0].text; await from(9150, { text: offered }); ok(offered === 'Ali' && (await q('SELECT reg_step FROM qv_users WHERE id = 9150'))[0].reg_step === 'address', 'the name offered on the button is one that is accepted', offered);
+
+  // a question to the butcher and his answer
+  n = await size(); await from(9101, { text: 'Buyurtmam qachon keladi?' }); const asked = mid; N = await after(n);
+  ok(JSON.stringify(N).includes(`sv:${asked}`) && !to(N, 1000).length, 'the bot offers to pass a question on, but does not by itself');
+  n = await size(); await tap(9101, `sv:${asked}`); N = await after(n); const copy = N.find((x) => x.method === 'copyMessage');
+  ok(copy && copy.body.chat_id === 1000 && copy.body.from_chat_id === 9101 && copy.body.message_id === asked && to(N, 1000).some((x) => /Anvar/.test(x) && x.includes('#' + o.id)), 'a tap brings it to the butcher with the name and the open order', N);
+  n = await size(); await tap(9101, `sv:${asked}`); ok(!(await after(n)).some((x) => x.method === 'copyMessage'), 'a second tap sends nothing');
+  n = await size(); await tap(9102, `sv:${asked}`); ok((await after(n)).filter((x) => x.method === 'copyMessage').every((x) => x.body.from_chat_id === 9102), 'somebody else’s message cannot be taken');
+  await from(1000, { text: '/reklama' }); // even while an advertisement is being made
+  n = await size(); await from(1000, { text: 'Bir soatda <yetadi>', reply_to_message: { message_id: copy.result.message_id } }); N = await after(n);
+  ok(/Qassob javobi/.test(to(N, 9101)[0]) && to(N, 9101)[0].includes('&lt;yetadi&gt;') && !to(N, 9102).length, 'his Reply goes to that customer', N);
+  n = await size(); await from(1000, { photo: [{ file_id: 'P'.repeat(25) }], reply_to_message: { message_id: copy.result.message_id } }); ok((await after(n)).some((x) => x.method === 'copyMessage' && x.body.chat_id === 9101 && x.body.from_chat_id === 1000), 'a picture as well');
+  n = await size(); await from(9102, { text: 'salom', reply_to_message: { message_id: copy.result.message_id } }); ok(!to(await after(n), 9101).length, 'a customer’s Reply goes nowhere');
+  await q(`DELETE FROM qv_settings WHERE key = 'ad_draft_1000'`);
+  n = await size(); await from(9101, { photo: [{ file_id: 'P'.repeat(25) }] }); ok(JSON.stringify(await after(n)).includes('sv:' + mid), 'a photo without words is answered');
+  await q('UPDATE qv_users SET blocked = true WHERE id = 9102'); n = await size(); await tap(9102, 'sv:77777'); ok(!(await after(n)).some((x) => x.method === 'copyMessage'), 'a blocked customer cannot write to him'); await q('UPDATE qv_users SET blocked = false WHERE id = 9102');
+
+  // both friends hear of the bonus
+  await q('UPDATE qv_users SET ref_by = 9101, ref_paid = false WHERE id = 9102');
+  o = await order(A2, [{ pid: 'son', kg: 2, cut: 'kubik' }]); await call(ADM, 'admin.weigh', { id: o.id, kgs: [2] }); await call(ADM, 'admin.stage', { id: o.id, stage: 3 });
+  n = await size(); await call(ADM, 'admin.stage', { id: o.id, stage: 4 }); N = await after(n);
+  ok(to(N, 9101).filter((x) => /bonus/.test(x)).length === 1 && to(N, 9102).filter((x) => /bonus/.test(x)).length === 1, 'both friends are told about the bonus', N);
+
+  // a payment that could not be written down comes again
+  o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }], { pay: 'karta' }); await call(ADM, 'admin.weigh', { id: o.id, kgs: [1] }); w = await one(o.id);
+  const money = (ch) => from(9101, { successful_payment: { currency: 'UZS', total_amount: w.final_total * 100, invoice_payload: `order:${o.id}:${w.final_total}`, telegram_payment_charge_id: ch, provider_payment_charge_id: 'p' + ch } });
+  await q('ALTER TABLE qv_orders RENAME TO qv_orders_away'); const st = await money('late_1'); await q('ALTER TABLE qv_orders_away RENAME TO qv_orders');
+  ok(st === 500 && !(await one(o.id)).paid, 'the database is away: Telegram is asked to bring the payment again', st);
+  ok((await money('late_1')) === 200 && (await one(o.id)).paid, 'then it is written down');
+  n = await size(); await money('late_1'); ok(!to(await after(n), 1000).length, 'the same payment once more is not an alarm');
+  n = await size(); await money('late_2'); ok(to(await after(n), 1000).some((x) => /Kutilmagan/.test(x)), 'a second, different payment is');
+
+  // Telegram asks to slow down
+  await fetch(B + '/__busy?n=1'); n = await size(); await call(ADM, 'admin.messageUser', { userId: 9101, text: 'sekin' }); ok(to(await after(n), 9101).some((x) => /sekin/.test(x)), 'a message refused as "too many" is sent again');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

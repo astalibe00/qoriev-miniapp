@@ -57,10 +57,13 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 - **Mijoz uchun:**
   - `/start` tugmasi do‘konni ochadi;
   - yozib yuborilgan buyurtmani tushunib, tayyor savat havolasini qaytaradi;
-  - telefon raqamini saqlaydi.
+  - telefon raqamini saqlaydi;
+  - savol yoki rasmni «Qassobga yuborish» tugmasi bilan qassobga yetkazadi.
 - **Qassob uchun:**
   - yangi buyurtma darhol xabar bo‘lib keladi, tugmalari bilan;
-  - tarozi rasmini izohida `#1001 2.15` deb yuborsa, buyurtma tortilgan bo‘ladi va mijozga rasm boradi;
+  - tarozi rasmini izohida `#1001 2.15` deb yuborsa, buyurtma tortilgan bo‘ladi va mijozga rasm boradi. Bir nechta mahsulot bo‘lsa, har biri alohida: `#1001 1.8 1.4`. Rasmsiz yozsa ham bo‘ladi;
+  - 15 daqiqada qabul qilinmagan buyurtmani eslatadi (rasta ochiq paytda, 2 martagacha);
+  - mijoz savoliga Reply qilsa, javobi mijozga boradi;
   - rasmni izohida `#bugun matn` deb yuborsa, bugungi go‘sht rasmi bo‘lib joylanadi.
 - **To‘lov.** Karta to‘lovi tekshiriladi va qabul qilinadi.
 
