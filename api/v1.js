@@ -14,10 +14,11 @@ import { dressSoon } from '../lib/botmenu.js';
 import { reviewSummary, productReviews, adminReviews, setReview, reviewKb } from '../lib/reviews.js';
 import { listPromos, savePromo, cleanCode } from '../lib/promo.js';
 import { moneyByDay, dayReport, reportText } from '../lib/report.js';
-import { parseOrderText, mergeSettings, safeSettings, normItems, localNow } from '../lib/logic.js';
+import { parseOrderText, mergeSettings, safeSettings, normItems, localNow, etaChoices } from '../lib/logic.js';
 import { haggleTurn, cartKey, limitWords } from '../lib/haggle.js';
 import { notifyAdminsText, fmt } from '../lib/notify.js';
 import { esc, line } from '../lib/esc.js';
+import { waitsOf, setWait, waitCounts, waitsSoon } from '../lib/waits.js';
 import { allow, must, over, burst, visitor, note, intruder, securityState, forgetUser, SlowDown } from '../lib/guard.js';
 
 export const config = { maxDuration: 60 };
@@ -71,7 +72,7 @@ const actions = {
     const subs = await sql`SELECT * FROM qv_subscriptions WHERE user_id = ${ctx.user.id} AND active ORDER BY id`;
     const [{ done }] = await sql`SELECT count(*)::int AS done FROM qv_orders WHERE user_id = ${ctx.user.id} AND status = 'done'`;
     const share = settings.share.enabled ? await shareState(ctx.user.id) : { enabled: false };
-    return { ...out, user: publicUser(ctx.user), isAdmin: isAdmin(ctx.user.id), orders: (await userOrders(ctx.user.id)).map(publicOrder), subs, doneCount: done, startParam: ctx.startParam, share };
+    return { ...out, user: publicUser(ctx.user), isAdmin: isAdmin(ctx.user.id), orders: (await userOrders(ctx.user.id)).map(publicOrder), subs, waits: await waitsOf(ctx.user.id), doneCount: done, startParam: ctx.startParam, share };
   },
   // Prices and haggling. `hg` is one turn of the conversation with the butcher (lib/haggle.js):
   // 'offer' (customer's price), 'soft' ("arzonroq bo'lmaydimi?"), 'accept' (his last price), 'reset'.
@@ -153,6 +154,7 @@ const actions = {
     await sql`UPDATE qv_users SET favs = ${JSON.stringify(favs)}::jsonb WHERE id = ${ctx.user.id}`;
     return favs;
   },
+  async wait(ctx, b) { await must(`wait:${ctx.user.id}`, 60, 3600); return setWait(ctx.user.id, str(b.pid, 40), !!b.on); },
   async complaint(ctx, b) {
     const rows = await sql`SELECT * FROM qv_orders WHERE id = ${oid(b.id)} AND user_id = ${ctx.user.id}`;
     if (!rows[0]) throw new UserError('not_found', 'Buyurtma topilmadi');
@@ -291,9 +293,9 @@ const admin = {
     const people = await sql`SELECT id, no_shows, blocked FROM qv_users WHERE id IN (SELECT user_id FROM qv_orders WHERE status = 'active'
       UNION SELECT user_id FROM (SELECT user_id FROM qv_orders WHERE status <> 'active' ORDER BY id DESC LIMIT 40) r)`;
     const who = Object.fromEntries(people.map((u) => [Number(u.id), { noShows: Number(u.no_shows) || 0, blocked: !!u.blocked }]));
-    const add = (o) => ({ ...orderOut(o), customer: who[Number(o.user_id)] || { noShows: 0, blocked: false } });
+    const add = (row) => { const o = orderOut(row); return { ...o, etas: etaChoices(o), customer: who[Number(o.user_id)] || { noShows: 0, blocked: false } }; };
     const blocked = await sql`SELECT id, name, phone, no_shows FROM qv_users WHERE blocked ORDER BY name LIMIT 100`;
-    return { settings, products, active: active.map(add), recent: recent.map(add), complaints, stats: await stats(), admins: ADMIN_IDS,
+    return { settings, products, waits: await waitCounts(), active: active.map(add), recent: recent.map(add), complaints, stats: await stats(), admins: ADMIN_IDS,
       blocked: blocked.map((u) => ({ ...u, id: Number(u.id) })), checklist: checklist(settings, products), shares: settings.share.enabled ? await adminShares() : null,
       bot: await getMe().then((m) => m.username, () => ''), reviewsNew: (await sql`SELECT count(*)::int AS c FROM qv_orders WHERE rating IS NOT NULL AND COALESCE(review, '') <> '' AND review_ok IS NULL`)[0].c };
   },
@@ -327,6 +329,7 @@ const admin = {
       await sql`UPDATE qv_products SET day_kg = CASE WHEN day_date = ${today}::date THEN COALESCE(sold_kg, 0) + ${kg} ELSE ${kg} END,
           sold_kg = CASE WHEN day_date = ${today}::date THEN COALESCE(sold_kg, 0) ELSE 0 END, day_date = ${today}::date WHERE id = ${id}`;
     }
+    waitsSoon(ctx.appUrl);
     return getProducts(true);
   },
   async shares() { return adminShares(); },
@@ -373,7 +376,7 @@ const admin = {
     if (!ok) throw new UserError('send', 'Yuborilmadi: mijoz botni to‘xtatgan bo‘lishi mumkin');
     return { ok: true };
   },
-  async stage(ctx, b) { return setStage(b.id, Number(b.stage), ctx.appUrl); },
+  async stage(ctx, b) { return setStage(b.id, Number(b.stage), ctx.appUrl, b.eta); },
   async weigh(ctx, b) {
     let photo = null;
     if (b.photo) photo = (await uploadPhoto(b.photo, `⚖️ #${Number(b.id)} tarozi`)).fileId;
@@ -401,6 +404,7 @@ const admin = {
         price = EXCLUDED.price, stock = EXCLUDED.stock, wholesale_kg = EXCLUDED.wholesale_kg, wholesale_price = EXCLUDED.wholesale_price, is_bone = EXCLUDED.is_bone,
         cuts = EXCLUDED.cuts, sort = EXCLUDED.sort, active = EXCLUDED.active`;
     await sql`UPDATE qv_products SET cost_price = ${Math.max(0, Math.round(Number(p.cost_price) || 0))} WHERE id = ${id}`;
+    waitsSoon(ctx.appUrl);
     return getProducts(true);
   },
   // the price of one product and its discount, apart from the long product form

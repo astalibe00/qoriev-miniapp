@@ -1,12 +1,12 @@
 // Qoriev's Mini App, the customer's side: talks to the server, moves between screens, answers taps.
 // No build step: plain ES modules. Screens are in screens.js, motion in fx.js, "back" rules in nav.js.
 import {
-  S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat, myCut, likeCut, weekItems, dayLimit
-} from './core.js?v=20261222h';
-import { go as stepTo, back as stepBack, neighbor, locked, allowed, INTRO, TABS } from './nav.js?v=20261222h';
-import { render, FX, DRAG, BOOT } from './fx.js?v=20261222h';
-import { RECIPES } from './recipes.js?v=20261222h';
-import { page, screenHtml, blocked } from './screens.js?v=20261222h';
+  S, TG, t, esc, store, haptic, som, kgT, low, pname, P, CUTS, isOut, isTab, defaultCut, unitPrice, checkoutItems, itemsKey, activeOrders, orderOf, phoneOf, slotText, weddingKg, padState, evening, clock, orderSum, itemLine, weekdays, now, favs, favAt, cookMeat, myCut, likeCut, weekItems, dayLimit
+} from './core.js?v=20261225a';
+import { go as stepTo, back as stepBack, neighbor, locked, allowed, INTRO, TABS } from './nav.js?v=20261225a';
+import { render, FX, DRAG, BOOT } from './fx.js?v=20261225a';
+import { RECIPES } from './recipes.js?v=20261225a';
+import { page, screenHtml, blocked } from './screens.js?v=20261225a';
 
 const app = document.getElementById('app'), $ = (s, r = document) => r.querySelector(s);
 
@@ -320,6 +320,13 @@ const A = {
   homeAdd: () => { haptic('select'); try { TG.addToHomeScreen(); } catch (e) { toast(t('Bu telefonda ishlamadi', 'На этом телефоне не получилось')); } },
   homeNo: () => { store.set('hs', 1); haptic('select'); draw(); },
   sound: (el) => { const v = el.parentNode.querySelector('video'); v.muted = !v.muted; el.classList.toggle('on', !v.muted); haptic('select'); v.play().catch(() => {}); },
+  // "tell me when it is back" (lib/waits.js)
+  wait: async (el) => {
+    const id = val(el), on = !S.waits.includes(id), old = S.waits; S.waits = on ? [...old, id] : old.filter((x) => x !== id); haptic(on ? 'success' : 'select'); draw();
+    if (on) try { if (TG.requestWriteAccess && !((TG.initDataUnsafe || {}).user || {}).allows_write_to_pm) TG.requestWriteAccess(); } catch (e) {}
+    const list = await quiet(() => api('wait', { pid: id, on })); S.waits = list || old; draw();
+    if (list && on) toast(list.includes(id) ? t('Kelganda bot yozadi', 'Бот напишет, когда появится') : t('Bu go‘sht hozir bor', 'Это мясо уже есть'));
+  },
   quick: (el) => { const p = P(val(el)); if (!p || isOut(p)) return; added(el, p.id, [{ pid: p.id, kg: 1, cut: myCut(p, true) }]); },
   quickSet: (el) => { const b = S.settings.bundles.find((x) => x.id === val(el)); if (b) added(el, b.id, b.items); },
   bundle: (el) => { const b = S.settings.bundles.find((x) => x.id === val(el)); if (b) toCart(b.items, el); },
@@ -361,8 +368,9 @@ const A = {
   day2: (el) => {
     haptic('select'); S.sheet = null;
     if (el.dataset.id !== 'co.date') { S.wedding.date = S.wedding.date === val(el) ? '' : val(el); return draw(); }
-    S.co.date = val(el); requestQuote(true); pickedBack();
+    S.co.date = val(el); requestQuote(true); draw(); // the hour is still to be chosen
   },
+  part: (el) => { S.co.slot = val(el); haptic('select'); pickedBack(); },
   payPick: (el) => { S.co.pay = val(el); haptic('select'); pickedBack(); },
   phoneSave: () => { const p = String(S.co.phone || phoneOf()).trim(); if (!digitsOk(p)) { FX.shake('#ph'); haptic('error'); return toast(t('Raqamni to‘liq yozing', 'Введите номер полностью')); } S.co.phone = p; closeSheet(); if (S.user && S.user.phone !== p) saveProfile({ phone: p }); },
   reqPhone: () => askContact((p) => { S.co.phone = p; if (S.user) S.user.phone = p; haptic('success'); S.sheet = null; toast(t('Raqam ulandi', 'Номер привязан')); }),
@@ -479,15 +487,14 @@ async function groupDo(f) { if (S.groupBusy) return; if (!S.user) return toast(t
 
 async function placeOrder() {
   const co = S.co, t0 = Date.now(); S.placing = true; haptic('medium'); draw();
-  const slot = co.date ? '' : ({ tez: t('Imkon qadar tez', 'Как можно скорее'), tush: t('Tushlikka (12:00–14:00)', 'К обеду (12:00–14:00)'), kech: t('Kechki ovqatga (17:00–19:00)', 'К ужину (17:00–19:00)') })[co.slot];
-  const body = { items: checkoutItems(), mode: co.mode, address: co.mode === 'yetkazish' ? co.addr : null, slot, date: co.date, pay: co.pay, offer: co.offer, useBonus: co.useBonus, tolerance: co.tolerance, comment: co.comment, phone: phoneOf(), promo: S.quote && S.quote.promo && S.quote.promo.ok ? S.quote.promo.code : undefined };
+  const body = { items: checkoutItems(), mode: co.mode, address: co.mode === 'yetkazish' ? co.addr : null, slot: slotText(), date: co.date, pay: co.pay, offer: co.offer, useBonus: co.useBonus, tolerance: co.tolerance, comment: co.comment, phone: phoneOf(), promo: S.quote && S.quote.promo && S.quote.promo.ok ? S.quote.promo.code : undefined };
   let o;
   try { o = co.groupCode ? await api('groupSubmit', { ...body, code: co.groupCode }) : await api('order', body); }
   catch (e) { S.placing = false; requestQuote(true); return draw(); }
   const rest = 700 - (Date.now() - t0); if (rest > 0) await new Promise((r) => setTimeout(r, rest));
   if (co.groupCode) S.group = null; else { S.cart = []; saveCart(); }
   S.orders = [o, ...S.orders.filter((x) => x.id !== o.id)];
-  Object.assign(co, { offer: null, comment: '', groupCode: '', date: '', useBonus: false }); S.quote = null; S.placing = false; S.tab = 'faol';
+  Object.assign(co, { offer: null, comment: '', groupCode: '', date: '', slot: 'tez', useBonus: false }); S.quote = null; S.placing = false; S.tab = 'faol';
   if (o.promo) setPromo('');
   if (o.bonus_used) S.user.bonus = Math.max(0, S.user.bonus - o.bonus_used);
   if (o.gift_kg > 0) S.user.gifts = Math.max(0, S.user.gifts - 1);
@@ -636,7 +643,7 @@ async function boot() {
   try { b = await api('boot', {}, { silent: true }); } catch (e) { S.fatal = e.message; return draw(); }
   Object.assign(S, { settings: b.settings, products: b.products, payments: !!b.payments, bot: b.bot || '', reviews: b.reviews || S.reviews });
   if (b.user) {
-    Object.assign(S, { user: b.user, orders: b.orders || [], subs: b.subs || [], isAdmin: !!b.isAdmin, share: b.share || { enabled: false } });
+    Object.assign(S, { user: b.user, orders: b.orders || [], subs: b.subs || [], waits: b.waits || [], isAdmin: !!b.isAdmin, share: b.share || { enabled: false } });
     if (!store.get('lang', null)) S.lang = b.user.lang || 'uz';
     if (!S.co.addr) S.co.addr = (b.user.addresses || []).find((a) => a.lat != null) || null;
   }

@@ -123,13 +123,18 @@ function linkLabels(root) {
   });
 }
 
+// taking an order: with the minutes the customer will see, or without any promise
+const take = (o) => [...(o.etas || []).map((m) => `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="1" data-eta="${m}">${m} daqiqada</button>`),
+  `<button class="btn ${(o.etas || []).length ? 'ghost' : 'red'} sm" data-a="stage" data-id="${o.id}" data-v="1">${(o.etas || []).length ? 'Vaqtsiz qabul' : 'Qabul qilish'}</button>`];
+const etaAt = (o) => { const at = o.status === 'active' && o.times && Number(o.times.eta); return at ? new Date(at + 5 * 3600e3).toISOString().slice(11, 16) : ''; };
+
 function orderCard(o) {
   const isNew = o.stage === 0 && o.status === 'active' && !S.seen.has(o.id);
   const items = o.items.map((i) => `• ${i.gift ? '(sovg‘a) ' : ''}${esc(i.name_uz)} — ${kgT(i.kg)} kg${i.actualKg != null ? ` → <b>${kgT(i.actualKg)} kg</b>` : ''}, ${CUTS[i.cut] || ''}${i.nofat ? ', yog‘siz' : ''}${i.saw && i.cut !== 'arra' ? ', arralab' : ''}`).join('\n');
   const a = o.address || {};
   const acts = [];
   if (o.status === 'active') {
-    if (o.stage === 0) acts.push(`<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="1">Qabul qilish</button>`);
+    if (o.stage === 0) acts.push(...take(o));
     if (o.stage <= 2 && !(o.stage === 2 && o.confirm_needed)) acts.push(`<button class="btn ${o.stage === 1 ? 'red' : 'ghost'} sm" data-a="weigh" data-id="${o.id}">${o.stage === 2 ? 'Qayta tortish' : 'Tortish'}</button>`);
     if (o.stage === 2 && !o.confirm_needed) acts.push(`<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="3">${o.mode === 'olib' ? 'Tayyor' : 'Yo‘lga chiqdi'}</button>`);
     if (o.stage === 3) acts.push(`<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="4">${o.mode === 'olib' ? 'Olib ketildi' : 'Yetkazildi'}</button>`);
@@ -151,7 +156,7 @@ function orderCard(o) {
       ${o.bonus_bone ? `<br>Sovg‘a suyak: <b>${kgT(o.bonus_bone)} kg</b>` : ''}</div>
     <div class="meta">${esc(o.name || '')} · <a href="tel:${esc(String(o.phone || '').replace(/[^+\d]/g, ''))}">${esc(o.phone || '')}</a>
       ${o.mode === 'yetkazish' ? `<br>${aic('pin', 15)} ${esc(a.text || '')}${a.note ? ', ' + esc(a.note) : ''}${a.km ? ` · ~${a.km} km` : ''}${a.lat ? ` · <a href="https://maps.google.com/?q=${a.lat},${a.lng}" target="_blank" rel="noopener">xarita</a>` : ''}` : ''}
-      ${o.slot ? `<br>${aic('clock', 15)} ${esc(o.slot)}` : ''}${o.comment ? `<br>Izoh: ${esc(o.comment)}` : ''}${o.tolerance ? '' : '<br><b>Diqqat:</b> vazn farqiga rozilik bermagan — har qanday farqni tasdiqlaydi'}
+      ${o.slot ? `<br>${aic('clock', 15)} ${esc(o.slot)}` : ''}${etaAt(o) ? `<br>${aic('clock', 15)} <b>${etaAt(o)} gacha</b> deb va’da qilingan` : ''}${o.comment ? `<br>Izoh: ${esc(o.comment)}` : ''}${o.tolerance ? '' : '<br><b>Diqqat:</b> vazn farqiga rozilik bermagan — har qanday farqni tasdiqlaydi'}
       ${o.rating ? `<br>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}${o.review ? ' — ' + esc(o.review) : ''}` : ''}${o.cancel_reason ? `<br>Sabab: ${esc(o.cancel_reason)}` : ''}</div>
     ${o.photo ? `<img src="/api/photo?id=${encodeURIComponent(o.photo)}" alt="Tarozi" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px" loading="lazy">` : ''}
     ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
@@ -164,7 +169,7 @@ function orderRow(o) {
   const isNew = o.stage === 0 && o.status === 'active' && !S.seen.has(o.id);
   let next = '';
   if (o.status === 'active') {
-    if (o.stage === 0) next = `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="1">Qabul qilish</button>`;
+    if (o.stage === 0) next = take(o).join('');
     else if (o.stage === 1) next = `<button class="btn red sm" data-a="weigh" data-id="${o.id}">Tortish</button>`;
     else if (o.stage === 2 && !o.confirm_needed) next = `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="3">${o.mode === 'olib' ? 'Tayyor' : 'Yo‘lga chiqdi'}</button>`;
     else if (o.stage === 3) next = `<button class="btn red sm" data-a="stage" data-id="${o.id}" data-v="4">${o.mode === 'olib' ? 'Olib ketildi' : 'Yetkazildi'}</button>`;
@@ -174,7 +179,7 @@ function orderRow(o) {
     <button class="main" data-a="openOrder" data-id="${o.id}">
       <span class="l1"><b>#${o.id}</b> ${esc(firstName(o.name) || 'Mijoz')}${cu.noShows ? ' <span class="tag red sm">kelmagan: ' + cu.noShows + '</span>' : ''}<span class="sp"></span><b class="num">${fmt(o.final_total || o.total)}</b></span>
       <span class="l2">${esc(o.items.map((i) => `${i.gift ? '(sovg‘a) ' : ''}${i.name_uz} ${kgT(i.actualKg != null ? i.actualKg : i.kg)} kg`).join(' · '))}</span>
-      <span class="l3"><span class="tag ${o.status === 'cancelled' ? 'red' : o.status === 'done' ? 'green' : o.stage === 0 ? 'red' : ''}">${esc(stageName(o))}</span><span class="sub">${o.mode === 'olib' ? 'rastadan' : 'yetkazish'} · ${o.pay === 'karta' ? 'karta' + (o.paid ? ' ✓' : '') : 'naqd'}${o.scheduled ? ` · ${esc(o.scheduled.slice(5))}` : ''}${o.deposit && !o.deposit_paid ? ' · zaklad' : ''}</span><span class="sp"></span><span class="sub">${ago(o.created_at)}</span></span>
+      <span class="l3"><span class="tag ${o.status === 'cancelled' ? 'red' : o.status === 'done' ? 'green' : o.stage === 0 ? 'red' : ''}">${esc(stageName(o))}</span><span class="sub">${o.mode === 'olib' ? 'rastadan' : 'yetkazish'} · ${o.pay === 'karta' ? 'karta' + (o.paid ? ' ✓' : '') : 'naqd'}${o.scheduled ? ` · ${esc(o.scheduled.slice(5))}` : ''}${etaAt(o) ? ` · ${etaAt(o)} gacha` : ''}${o.deposit && !o.deposit_paid ? ' · zaklad' : ''}</span><span class="sp"></span><span class="sub">${ago(o.created_at)}</span></span>
     </button>${next ? `<div class="nx">${next}</div>` : ''}</div>`;
 }
 
@@ -228,7 +233,7 @@ const VIEWS = {
     return `<div class="search"><input class="input" type="search" placeholder="Qidirish: #raqam, ism yoki telefon" data-q="oq" value="${esc(S.oq)}" aria-label="Buyurtma qidirish"></div>
       ${q ? '' : `<div class="fchips">${Object.entries(sets).map(([k, [l, arr]]) => `<button class="${S.ofilter === k ? 'on' : ''}" data-a="ofilter" data-v="${k}">${l}${arr.length && k !== 'closed' ? ` <i>${arr.length}</i>` : ''}</button>`).join('')}</div>`}
       ${list.length ? `<div class="col">${list.map(orderRow).join('')}</div>` : `<div class="empty" style="min-height:200px"><div class="t">${q ? 'Hech narsa topilmadi' : 'Bu yerda buyurtma yo‘q'}</div>${!q && S.ofilter === 'new' ? '<div class="s">Yangi buyurtma kelsa, bot sizga darhol xabar beradi.</div>' : ''}</div>`}
-      <div class="note">Tez tortish: botga tarozi rasmini yuborib, izohga <b>#raqam kg</b> yozing (masalan <b>#1001 2.15</b>).</div>`;
+      <div class="note">Tez tortish: botga tarozi rasmini yuborib, izohga <b>#raqam kg</b> yozing (masalan <b>#1001 2.15</b>). Bir nechta mahsulot bo‘lsa, har birini alohida: <b>#1001 1.8 1.4</b>.</div>`;
   },
   customers() {
     const c = S.cust;
@@ -246,7 +251,7 @@ const VIEWS = {
       ${counted.map((p) => { const s = saleOn(p); return `<button class="prow" data-a="priceOpen" data-v="${esc(p.id)}"><span class="pn"><b>${esc(p.name_uz)}</b><span class="sub">${s ? `Chegirma −${Math.round((1 - p.sale_price / p.price) * 100)}%${p.sale_until ? `, ${esc(dayUz(p.sale_until))} gacha` : ''}` : p.sale_price ? 'Chegirma muddati tugagan' : p.wholesale_kg > 0 && p.wholesale_price > 0 ? `${kgT(p.wholesale_kg)} kg dan ${fmt(p.wholesale_price)}` : 'Chegirmasiz'}</span></span><span class="pv">${s ? `<s>${fmt(p.price)}</s><b class="num sale">${fmt(p.sale_price)}</b>` : `<b class="num">${fmt(p.price)}</b>`}</span>${CHEV}</button>`; }).join('')}
       ${counted.some(saleOn) ? `<button class="btn ghost w" data-a="goto" data-v="more:ads">Chegirmani mijozlarga aytish</button>` : ''}</div>
     <div class="box"><h2 class="bh">Bugungi qoldiq</h2><div class="hint">Ertalab rastada necha kg borligini yozing. Buyurtmalar kg’ni band qiladi, tugasa ilovada «Tugadi» chiqadi. Bo‘sh qoldirsangiz, sanalmaydi.</div>
-      ${counted.map((p) => { const i = S.products.indexOf(p); return `<div class="stockrow"><span><b>${esc(p.name_uz)}</b><span class="sub">${p.left != null ? `qoldi ${kgT(p.left)} kg${p.sold ? ` · band ${kgT(p.sold)} kg` : ''}` : 'sanalmaydi'}</span></span>
+      ${counted.map((p) => { const i = S.products.indexOf(p); return `<div class="stockrow"><span><b>${esc(p.name_uz)}</b><span class="sub">${p.left != null ? `qoldi ${kgT(p.left)} kg${p.sold ? ` · band ${kgT(p.sold)} kg` : ''}` : 'sanalmaydi'}${(S.data.waits || {})[p.id] ? ` · <b>${S.data.waits[p.id]} kishi kutyapti</b>` : ''}</span></span>
         <input class="input num" inputmode="decimal" id="sk${i}" placeholder="kg" aria-label="${esc(p.name_uz)} — bugun necha kg">${p.left != null ? `<button class="x" data-a="stockOff" data-i="${i}" aria-label="Sanashni to‘xtatish">✕</button>` : ''}</div>`; }).join('')}
       <button class="btn bordo w" data-a="stockAll">Qoldiqni saqlash</button></div>
       <div class="sec-t">Mahsulot kartochkalari: rasm, nom, kesish turlari</div>
@@ -595,7 +600,7 @@ const A = {
   openCust: async (el) => { S.sheetCust = null; S.sheet = { type: 'cust', id: Number(el.dataset.v), text: '' }; renderSheet(); try { S.sheetCust = await api('admin.customer', { id: Number(el.dataset.v) }); renderSheet(); } catch (e) {} },
   custMsg: async () => { try { await api('admin.messageUser', { userId: S.sheet.id, text: S.sheet.text }); S.sheet.text = ''; toast('Yuborildi'); renderSheet(); } catch (e) {} },
   close: () => { S.sheet = null; S.sheetCust = null; renderSheet(); },
-  stage: async (el) => { try { replaceOrder(await api('admin.stage', { id: Number(el.dataset.id), stage: Number(el.dataset.v) })); markSeen(Number(el.dataset.id)); haptic('success'); render(); } catch (e) {} },
+  stage: async (el) => { try { replaceOrder(await api('admin.stage', { id: Number(el.dataset.id), stage: Number(el.dataset.v), eta: Number(el.dataset.eta) || undefined })); markSeen(Number(el.dataset.id)); haptic('success'); render(); } catch (e) {} },
   weigh: (el) => { const o = findOrder(Number(el.dataset.id)); S.sheet = { type: 'weigh', id: o.id, kgs: o.items.map((i) => (i.actualKg != null ? i.actualKg : i.kg)), photo: '' }; markSeen(o.id); renderSheet(); },
   weighSave: async () => {
     const sh = S.sheet;

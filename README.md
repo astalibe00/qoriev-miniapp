@@ -21,6 +21,8 @@ Mijoz Telegram ichida go‘sht tanlaydi, bozordagidek savdolashadi, kesish va yo
 - **Retseptlar.** Taom va odam soni tanlanadi, kerakli go‘sht savatga tushadi.
 - **Mijozlar fikri.** Baholar mahsulot sahifasida. Matn qassob ruxsatidan keyin chiqadi.
 - **Promokod.** Savatda yoki havola orqali (`t.me/BOT?start=p_KOD`).
+- **Aniq vaqt.** Qassob buyurtmani necha daqiqada yetkazishini tanlab qabul qiladi, mijoz «15:40 gacha» degan vaqtni ko‘radi.
+- **«Kelganda xabar bering».** Tugagan go‘sht qaytganda bot so‘raganlarga bir marta yozadi.
 - **Savat eslatmasi.** Savatda go‘sht qolsa, bot bir marta yozadi.
 - **Bugungi video va telefon ekranidagi belgi.**
 - **Qo‘shimcha imkoniyatlar:**

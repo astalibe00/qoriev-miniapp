@@ -724,6 +724,36 @@ console.log('bot: everyday use (ADR-011)');
 
   // Telegram asks to slow down
   await fetch(B + '/__busy?n=1'); n = await size(); await call(ADM, 'admin.messageUser', { userId: 9101, text: 'sekin' }); ok(to(await after(n), 9101).some((x) => /sekin/.test(x)), 'a message refused as "too many" is sent again');
+
+  console.log('promised time and "tell me when it is back" (ADR-012)');
+  await q("UPDATE qv_orders SET status = 'done' WHERE status = 'active'"); await q('DELETE FROM qv_limits'); await q('UPDATE qv_users SET bot_blocked = false, blocked = false WHERE id IN (9101, 9102)');
+  n = await size(); o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }], { slot: 'Imkon qadar tez' });
+  ok(JSON.stringify(await after(n)).includes(`st:${o.id}:1:30`), 'the butcher can take an order with minutes');
+  r = await call(ADM, 'admin.boot'); ok(r.data.active.find((x) => x.id === o.id).etas.join() === '15,30,45', 'in the panel as well');
+  n = await size(); await tap(1000, `st:${o.id}:1:45`); N = await after(n); w = await one(o.id); let mins = (w.times.eta - Date.now()) / 60000;
+  ok(w.stage === 1 && mins >= 44.9 && mins <= 50 && w.times.eta % 300000 === 0, 'the moment is kept, rounded to five minutes', w.times);
+  ok(/\d\d:\d\d ga tayyor/.test(to(N, 9101)[0] || ''), 'the customer is told the time', to(N, 9101));
+  r = await call(A1, 'orders'); ok(r.data.find((x) => x.id === o.id).times.eta === w.times.eta, 'and sees it in the app');
+  await tap(1000, `st:${o.id}:1:15`); ok((await one(o.id)).times.eta === w.times.eta, 'a second tap does not move it');
+  o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }]); await call(ADM, 'admin.stage', { id: o.id, stage: 1 }); ok(!(await one(o.id)).times.eta, 'without minutes nothing is promised');
+  o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }]); await call(ADM, 'admin.stage', { id: o.id, stage: 1, eta: 99999 }); ok(!(await one(o.id)).times.eta, 'nor with a senseless number');
+  r = await call(A1, 'order', { items: [{ pid: 'son', kg: 1, cut: 'kubik' }], mode: 'olib', phone: '+998901112233', slot: 'Tunda (00:00–00:00)' }); ok(r.status === 400 && /o‘tib ketdi/.test(r.error), 'an hour that has passed is refused', r);
+  const tomorrow = new Date(Date.now() + 29 * 3600e3).toISOString().slice(0, 10);
+  n = await size(); o = await order(A1, [{ pid: 'son', kg: 1, cut: 'kubik' }], { date: tomorrow, slot: 'Ertalab (00:00–00:00)' }); N = await after(n);
+  ok(o.scheduled === tomorrow && to(N, 1000).some((x) => x.includes('Ertalab (00:00–00:00)')) && !JSON.stringify(N).includes(`st:${o.id}:1:`), 'for another day the hour is kept and shown to the butcher', o);
+
+  r = await call(A1, 'wait', { pid: 'son', on: true }); ok(r.ok && !r.data.length, 'nothing to wait for while it is there', r);
+  await call(ADM, 'admin.stock', { id: 'son', kg: 0 }); await call(ADM, 'admin.stock', { id: 'boyin', kg: 0 });
+  await call(A1, 'wait', { pid: 'son', on: true }); r = await call(A1, 'wait', { pid: 'son', on: true }); ok(r.data.join() === 'son', 'asked for once', r);
+  await call(A1, 'wait', { pid: 'boyin', on: true }); await call(A2, 'wait', { pid: 'son', on: true }); r = await call(A2, 'wait', { pid: 'son', on: false }); ok(!r.data.length, 'the mind can be changed');
+  r = await call(A1, 'wait', { pid: 'yoq', on: true }); ok(r.data.length === 2, 'an unknown product is not kept');
+  r = await call(A1, 'boot'); ok(r.data.waits.join() === 'son,boyin', 'the app remembers', r.data.waits); r = await call(ADM, 'admin.boot'); ok(r.data.waits.son === 1, 'the butcher sees how many wait');
+  n = await size(); await jobs(600); ok(!to(await after(n), 9101).length, 'silence while there is no meat');
+  n = await size(); await call(ADM, 'admin.stock', { id: 'son', kg: 10 }); await jobs(600); await new Promise((x) => setTimeout(x, 300)); N = await after(n);
+  ok(to(N, 9101).filter((x) => /Son/.test(x) && /yana bor/.test(x)).length === 1 && !to(N, 9102).length, 'told once, when it is back', to(N, 9101));
+  r = await call(A1, 'boot'); ok(r.data.waits.join() === 'boyin', 'the other one is still waited for');
+  await q("UPDATE qv_orders SET status = 'done' WHERE status = 'active'"); await call(A1, 'forget'); ok(!(await q('SELECT 1 FROM qv_waits WHERE user_id = 9101')).length, 'erased with the rest of his data');
+  await call(ADM, 'admin.stock', { id: 'son', kg: null }); await call(ADM, 'admin.stock', { id: 'boyin', kg: null });
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
