@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { price, finalAfterWeighing, needsConfirmation, parseOrderText, encodeCart, decodeCart, deliveryFee, isOpen, nextOpening, mergeSettings, safeSettings, DEFAULT_PRODUCTS, weddingKg } from '../lib/logic.js';
+import { price, finalAfterWeighing, needsConfirmation, parseOrderText, encodeCart, decodeCart, deliveryFee, isOpen, nextOpening, mergeSettings, safeSettings, DEFAULT_PRODUCTS, weddingKg, slotPassed, etaChoices, isOut } from '../lib/logic.js';
 
 const S = mergeSettings({ evening: { enabled: false } });
 const P = DEFAULT_PRODUCTS;
@@ -173,4 +173,25 @@ test('text orders: the phrases people (and the bot itself) really write', () => 
     'qachon yetkazasiz': []
   };
   for (const [t, want] of Object.entries(cases)) assert.deepEqual(say(t), want, t);
+});
+
+test('an hour that has passed is recognised, whatever language it is written in', () => {
+  assert.equal(slotPassed('Tushlikka (12:00–14:00)', 15 * 60 + 30), true);
+  assert.equal(slotPassed('К обеду (12:00–14:00)', 14 * 60), true);
+  assert.equal(slotPassed('Kechki ovqatga (17:00–19:00)', 15 * 60 + 30), false);
+  assert.equal(slotPassed('Imkon qadar tez', 23 * 60), false);
+  assert.equal(slotPassed(undefined, 0), false);
+});
+
+test('minutes are promised only for an order wanted as soon as possible', () => {
+  const o = { status: 'active', stage: 0, mode: 'yetkazish', slot: 'Imkon qadar tez', scheduled: null };
+  assert.deepEqual(etaChoices(o, noon), [30, 45, 60]);
+  assert.deepEqual(etaChoices({ ...o, mode: 'olib' }, noon), [15, 30, 45]);
+  assert.deepEqual(etaChoices({ ...o, scheduled: '2026-12-15' }, noon).length, 3);
+  for (const x of [{ scheduled: '2026-12-16' }, { slot: 'Tushlikka (12:00–14:00)' }, { stage: 1 }, { status: 'cancelled' }]) assert.deepEqual(etaChoices({ ...o, ...x }, noon), []);
+});
+
+test('out of stock: marked by hand, without a price, or less than half a kilo left', () => {
+  assert.equal(isOut({ price: 1, stock: 'bor', left: null }), false);
+  for (const p of [undefined, { price: 1, stock: 'tugadi' }, { price: 0, stock: 'bor' }, { price: 1, stock: 'bor', left: 0.4 }]) assert.equal(isOut(p), true);
 });

@@ -1,5 +1,5 @@
 // State, words and arithmetic shared by the screens (screens.js) and the actions (app.js).
-import { TABS, isTab } from './nav.js?v=20261222h';
+import { TABS, isTab } from './nav.js?v=20261225a';
 
 export const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -11,7 +11,7 @@ export const haptic = (type = 'light') => { try { if (!TG || !TG.HapticFeedback)
 
 const savedCart = store.get('cart', []);
 export const S = {
-  ready: false, fatal: '', settings: null, products: [], user: null, orders: [], subs: [], share: { enabled: false }, isAdmin: false, payments: false, bot: '',
+  ready: false, fatal: '', settings: null, products: [], user: null, orders: [], subs: [], waits: [], share: { enabled: false }, isAdmin: false, payments: false, bot: '',
   lang: store.get('lang', 'uz'), screen: 'bosh', params: {}, hist: [],
   cart: Array.isArray(savedCart) ? savedCart : [], cat: 'all', q: '', tab: 'faol', added: '',
   d: { pid: '', kg: 1, cut: 'butun', nofat: false, edit: -1 }, // the product being chosen
@@ -59,10 +59,17 @@ export function evening() {
   return { on, percent: e.percent, from: e.from, to: e.to, left: on ? (hm(e.to) - n.min) * 60 - n.sec : 0 };
 }
 export function isOpenNow() { const h = S.settings.hours, n = now(); return !h || ((h.days || []).includes(n.day) && n.min >= hm(h.open) && n.min < hm(h.close)); }
+// Hours of the day: for today only while there is time to bring the meat (an hour before the end, while the stall works),
+// for a day booked ahead all of them. The server refuses an hour that has passed as well (slotPassed in lib/logic.js).
+const HOURS = () => [['erta', t('Ertalab', 'Утром'), S.settings.hours.open, '12:00'], ['tush', t('Tushlikka', 'К обеду'), '12:00', '14:00'], ['kech', t('Kechki ovqatga', 'К ужину'), '17:00', '19:00']];
+const worksToday = () => { const h = S.settings.hours, n = now(); return (h.days || []).includes(n.day) && n.min < hm(h.close); };
 export const slots = () => [
   ['tez', isOpenNow() ? t('Imkon qadar tez', 'Как можно скорее') : t('Ertalab, ochilishi bilan', 'Утром, к открытию'), isOpenNow() ? t('Odatda 45–60 daqiqa', 'Обычно 45–60 минут') : t(`Rasta ${S.settings.hours.open} da ochiladi`, `Открываемся в ${S.settings.hours.open}`)],
-  ['tush', t('Tushlikka', 'К обеду'), '12:00–14:00'], ['kech', t('Kechki ovqatga', 'К ужину'), '17:00–19:00']];
-export const slotText = () => { const x = slots().find((s) => s[0] === S.co.slot) || slots()[0]; return x[0] === 'tez' ? x[1] : `${x[1]} (${x[2]})`; };
+  ...HOURS().slice(1).filter((x) => worksToday() && now().min <= hm(x[3]) - 60).map(([id, l, a, b]) => [id, l, `${a}–${b}`])];
+export const dayParts = () => { const h = S.settings.hours; return HOURS().filter((x) => hm(x[2]) < hm(x[3]) && hm(x[2]) < hm(h.close) && hm(x[3]) > hm(h.open)).map(([id, l, a, b]) => [id, l, `${a}–${b}`]); };
+// what is chosen now; an hour that has passed meanwhile turns into the first one offered
+export const slotNow = () => { const list = S.co.date ? dayParts() : slots(); return list.find((x) => x[0] === S.co.slot) || list[0] || ['', '', '']; };
+export const slotText = () => { const x = slotNow(); return x[0] === 'tez' || !x[0] ? x[1] : `${x[1]} (${x[2]})`; };
 
 // days that can be chosen: the server books up to 30 days ahead (lib/orders.js)
 export const dayLimit = () => [plusDays(1), plusDays(30)];
@@ -141,8 +148,11 @@ export const checkoutItems = () => (S.co.groupCode && S.group && S.group.code ==
 export const itemsKey = (items) => JSON.stringify(items.map((i) => [i.pid, i.kg, i.cut, !!i.nofat, !!i.saw]));
 // the server's answer, only while it is about what is in the cart now
 export const quoteNow = () => (S.quote && S.quoteKey === itemsKey(checkoutItems()) ? S.quote : null);
-export const activeOrders = () => S.orders.filter((o) => o.status === 'active');
+// what waits for the customer's own word stands first
+export const activeOrders = () => S.orders.filter((o) => o.status === 'active').sort((a, b) => !!b.confirm_needed - !!a.confirm_needed);
 export const orderOf = (id) => S.orders.find((o) => o.id === Number(id));
+// "+998 90 123 45 67"; `short` leaves the country's code out where there is little room
+export const telT = (v, short) => { const m = /^\+?998(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(String(v || '').replace(/[^\d+]/g, '')); return m ? `${short ? '' : '+998 '}${m.slice(1).join(' ')}` : String(v || ''); };
 export const phoneOf = () => S.co.phone || (S.user && S.user.phone) || '';
 export const weddingKg = () => { const w = S.wedding, per = Number((S.settings.wedding || {})[w.dish]) || 0.1; return Math.max(1, Math.round(per * w.guests * 2) / 2); };
 
@@ -164,5 +174,7 @@ export const stageNames = (o) => (o.mode === 'olib'
   : [t('Yuborildi', 'Отправлен'), t('Qassob tasdiqladi', 'Подтверждён'), t('Tortildi', 'Взвешено'), t('Yo‘lda', 'В пути'), t('Yetkazildi', 'Доставлено')]);
 export const stageNotes = (o) => [t('Qassob javobini kutyapmiz', 'Ждём ответа мясника'), t('Go‘shtni tayyorlayapti', 'Готовит мясо'), o.photo ? t('Tarozi rasmi pastda', 'Фото весов ниже') : t('Aniq vazn va summa ma’lum', 'Точный вес и сумма известны'), o.mode === 'olib' ? t('Rastada kutyapmiz', 'Ждём на рынке') : t('Go‘sht sizga kelyapti', 'Мясо едет к вам'), t('Yoqimli ishtaha!', 'Приятного аппетита!')];
 export const statusWord = (o) => (o.status === 'cancelled' ? t('Bekor qilindi', 'Отменён') : o.confirm_needed ? t('Tasdiqlang', 'Подтвердите') : stageNames(o)[o.status === 'done' ? 4 : Math.min(o.stage, 4)]);
+// the time the butcher promised when he took the order; `late` once it has passed
+export const etaOf = (o) => { const at = o.status === 'active' && o.stage < 4 && !o.confirm_needed && o.times && Number(o.times.eta); return at ? { at: hhmm(at), late: Date.now() > at } : null; };
 export const orderSum = (o) => o.final_total || o.total;
 export const dueOf = (o) => Math.max(0, orderSum(o) - (o.deposit_paid || 0));

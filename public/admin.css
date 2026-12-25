@@ -171,3 +171,10 @@ button.kpi { text-align: left; }
 .chips.wrap .chip { padding: 0 12px; }
 .bad { color: var(--alert); }
 .sale { color: #C8202E; }
+
+/* a search field on the white page must look like a field */
+.adm .search input { background: #fff; border: 1px solid #C9C5C1; padding-left: 16px; }
+.adm .search input:focus { border-color: var(--ink); }
+.orow .nx { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.orow .nx .btn { padding: 0 6px; }
+.orow .nx .btn:only-child, .orow .nx .btn.ghost { grid-column: 1 / -1; }

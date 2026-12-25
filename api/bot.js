@@ -227,8 +227,8 @@ async function onCallback(q, base) {
   }
   try {
     let o;
-    const st = /^st:(\d+):(\d)$/.exec(data), cx = /^cy:(\d+)$/.exec(data);
-    if (st) o = await setStage(Number(st[1]), Number(st[2]), base);
+    const st = /^st:(\d+):(\d)(?::(\d{1,3}))?$/.exec(data), cx = /^cy:(\d+)$/.exec(data);
+    if (st) o = await setStage(Number(st[1]), Number(st[2]), base, st[3]);
     else if (cx) o = await cancel(Number(cx[1]), 'Qassob bekor qildi', base);
     if (o) await note(from.id, st ? 'stage' : 'cancel', `#${o.id}${st ? ' → ' + st[2] : ''} (bot)`);
     if (o && q.message) {
